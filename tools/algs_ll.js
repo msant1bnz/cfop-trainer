@@ -21,7 +21,7 @@ module.exports.OLL = {
 20:"r U R' U' M2 U R U' R' U' M'",
 21:"R U2 R' U' R U R' U' R U' R'",
 22:"R U2 R2 U' R2 U' R2 U2 R",
-23:"R2 D' R U2 R' D R U2 R",
+23:"R2 D R' U2 R D' R' U2 R'",
 24:"r U R' U' r' F R F'",
 25:"F' r U R' U' r' F R",
 26:"R U2 R' U' R U' R'",

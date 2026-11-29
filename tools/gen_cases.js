@@ -31,15 +31,16 @@ f2lItems.forEach((it, i) => out.push({ id: 'f2l-' + (i + 1), set: 'f2l', group: 
 console.log('F2L grupos', F2L_GROUPS.map((g, i) => f2lItems.filter(x => x.g === i).length));
 // ---- OLL
 const OLLG = [['Punto', [1, 2, 3, 4, 17, 18, 19, 20]], ['Cruz (OCLL)', [21, 22, 23, 24, 25, 26, 27]], ['Esquinas listas', [28, 57]], ['Línea', [51, 52, 55, 56]], ['Forma de P', [31, 32, 43, 44]], ['Forma de T', [33, 45]], ['Forma de C', [34, 46]], ['Forma de W', [36, 38]], ['Forma de Z', [39, 40]], ['Pez', [9, 10, 35, 37]], ['Cuadrado', [5, 6]], ['Rayo', [7, 8, 11, 12]], ['Caballo', [13, 14, 15, 16]], ['Incómodos', [29, 30, 41, 42]], ['Forma de L', [47, 48, 49, 50, 53, 54]]];
+const OLL_ALT = { 23: "R2 D' R U2 R' D R U2 R" };
 const OCLL_NAMES = { 21: 'H', 22: 'Pi', 23: 'Faros', 24: 'T', 25: 'Corbatín', 26: 'Antisune', 27: 'Sune' };
 const ollNum = {};
 for (const [g, nums] of OLLG) for (const n of nums) ollNum[n] = g;
 if (Object.keys(ollNum).length !== 57) throw 'oll groups';
-for (const [g, nums] of OLLG) for (const n of nums) out.push({ id: 'oll-' + n, set: 'oll', group: g, name: 'OLL ' + n + (OCLL_NAMES[n] ? ' · ' + OCLL_NAMES[n] : ''), alg: OLL[n] });
+for (const [g, nums] of OLLG) for (const n of nums) out.push(Object.assign({ id: 'oll-' + n, set: 'oll', group: g, name: 'OLL ' + n + (OCLL_NAMES[n] ? ' · ' + OCLL_NAMES[n] : ''), alg: OLL[n] }, OLL_ALT[n] ? { alt: OLL_ALT[n] } : {}));
 // ---- OLL 2 pasos
 const EO = [['Punto', "F R U R' U' F' f R U R' U' f'"], ['Línea', "F R U R' U' F'"], ['L', "f R U R' U' f'"]];
 for (const [n, a] of EO) { const st = caseState(a); if (!V.f2lIntactExcept(st, [])) throw 'eo'; out.push({ id: 'oll2-' + n.toLowerCase().replace('í', 'i'), set: 'oll2', group: 'Paso 1 · cruz amarilla (aristas)', name: n, alg: a, mask: 'olledge' }); }
-for (const n of [27, 26, 21, 22, 23, 24, 25]) out.push({ id: 'oll2-' + n, set: 'oll2', group: 'Paso 2 · esquinas', name: OCLL_NAMES[n], alg: OLL[n] });
+for (const n of [27, 26, 21, 22, 23, 24, 25]) out.push(Object.assign({ id: 'oll2-' + n, set: 'oll2', group: 'Paso 2 · esquinas', name: OCLL_NAMES[n], alg: OLL[n] }, OLL_ALT[n] ? { alt: OLL_ALT[n] } : {}));
 // ---- PLL
 const PLLG = [['Solo esquinas', ['Aa', 'Ab', 'E']], ['Solo aristas', ['Ua', 'Ub', 'H', 'Z']], ['Esquinas vecinas', ['T', 'F', 'Ja', 'Jb', 'Ra', 'Rb']], ['Esquinas en diagonal', ['V', 'Y', 'Na', 'Nb']], ['Perms G', ['Ga', 'Gb', 'Gc', 'Gd']]];
 for (const [g, names] of PLLG) for (const n of names) out.push(Object.assign({ id: 'pll-' + n, set: 'pll', group: g, name: n + ' perm', alg: PLL[n] }, n === 'V' ? { alt: "R' U R' U' y R' F' R2 U' R' U R' F R F" } : {}));
