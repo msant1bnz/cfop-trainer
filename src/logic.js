@@ -482,10 +482,61 @@ function srUpdate(rec, ok, now = Date.now()) {
 }
 function isDue(rec, now = Date.now()) { return !!rec && rec.st !== 'por aprender' && (rec.due || 0) <= now; }
 
+// ---- Triggers: secuencias fijas que se repiten dentro de los algoritmos
+const TRIGGERS = [
+  { id: 'sune', name: 'Sune', alg: "R U R' U R U2 R'", desc: 'Un algoritmo completo (OLL 27) que también aparece dentro de otros algoritmos.' },
+  { id: 'antisune', name: 'Antisune', alg: "R U2 R' U' R U' R'", desc: 'El Sune al revés (OLL 26). También aparece dentro de otros algoritmos.' },
+  { id: 'fruruf', name: 'F sexy F′', alg: "F R U R' U' F'", desc: 'El sexy move envuelto entre F y F′. Hace la línea amarilla en la cruz de OLL.' },
+  { id: 'wfruruf', name: 'f sexy f′', alg: "f R U R' U' f'", desc: 'Igual que el anterior pero con f (dos capas). Hace la L amarilla en la cruz de OLL.' },
+  { id: 'sexy', name: 'Sexy move', alg: "R U R' U'", desc: 'El trigger más famoso: derecha arriba, arriba, derecha abajo, arriba al revés. Se hace con un movimiento fluido de la mano derecha.' },
+  { id: 'sexyinv', name: 'Sexy al revés', alg: "U R U' R'", desc: 'El sexy move empezando por U. Es la inserción básica de F2L.' },
+  { id: 'sledge', name: 'Sledgehammer', alg: "R' F R F'", desc: 'El "martillo": R′ F R F′. Muy común en OLL, casi siempre después del sexy move.' },
+  { id: 'hedge', name: 'Hedgeslammer', alg: "F R' F' R", desc: 'El sledgehammer al revés.' },
+  { id: 'wsexy', name: 'Sexy ancho', alg: "r U R' U'", desc: 'El sexy move empezando con r (dos capas).' },
+  { id: 'lsexy', name: 'Sexy izquierdo', alg: "L' U' L U", desc: 'El espejo del sexy move con la mano izquierda.' },
+  { id: 'ins1', name: 'Inserción R U R′', alg: "R U R'", desc: 'Sube la ranura derecha, gira arriba y la vuelve a bajar. Base de casi todo F2L.' },
+  { id: 'ins2', name: 'Inserción R U′ R′', alg: "R U' R'", desc: 'Como R U R′ pero girando U al revés.' },
+  { id: 'ins3', name: 'Inserción R U2 R′', alg: "R U2 R'", desc: 'Como R U R′ pero con media vuelta de U.' },
+  { id: 'ins4', name: 'R′ U′ R', alg: "R' U' R", desc: 'La versión al revés de la inserción, muy usada en OLL y PLL.' },
+  { id: 'ins5', name: 'R′ U R', alg: "R' U R", desc: 'Otra variante de la inserción con R′ primero.' },
+  { id: 'ins6', name: 'R′ U2 R', alg: "R' U2 R", desc: 'Variante con media vuelta de U.' },
+  { id: 'fins1', name: 'Inserción F′ U′ F', alg: "F' U' F", desc: 'La inserción por el frente, para la ranura de adelante a la derecha.' },
+  { id: 'fins2', name: 'Inserción F′ U F', alg: "F' U F", desc: 'Como F′ U′ F pero girando U al otro lado.' },
+  { id: 'fins3', name: 'Inserción F′ U2 F', alg: "F' U2 F", desc: 'Como F′ U′ F pero con media vuelta de U.' },
+];
+const _trigToks = TRIGGERS.map(t => ({ t, toks: parseAlg(t.alg).map(moveToString) })).sort((a, b) => b.toks.length - a.toks.length);
+// Divide un algoritmo en grupos: [{moves:[...], trigger: {...}|null}]
+function segmentAlg(alg) {
+  const toks = parseAlg(alg).map(moveToString);
+  const out = []; let i = 0;
+  while (i < toks.length) {
+    let hit = null;
+    for (const c of _trigToks) {
+      if (i + c.toks.length <= toks.length && c.toks.every((m, k) => toks[i + k] === m)) { hit = c; break; }
+    }
+    if (hit) { out.push({ moves: toks.slice(i, i + hit.toks.length), trigger: hit.t }); i += hit.toks.length; }
+    else {
+      const last = out[out.length - 1];
+      if (last && !last.trigger) last.moves.push(toks[i]); else out.push({ moves: [toks[i]], trigger: null });
+      i++;
+    }
+  }
+  return out;
+}
+function algWithParens(alg) {
+  return segmentAlg(alg).map(g => g.trigger ? '(' + g.moves.join(' ') + ')' : g.moves.join(' ')).join(' ');
+}
+// Cuántas veces hay que repetir una secuencia para volver al cubo armado
+function orderOf(alg, max = 120) {
+  let st = solved();
+  for (let n = 1; n <= max; n++) { st = applyAlg(st, alg); if (sameState(st, solved())) return n; }
+  return null;
+}
+
 const Logic = {
   COLORS, FACE_NORMALS, MOVE_DEFS, rotVec, solved, parseMove, parseAlg, moveToString, applyMove, applyAlg,
   invertAlg, sameState, isSolved, scramble, effTime, fmtTime, fmtSolve, avgOf, bestOf, bestAvg,
   FACE_MOVES, NOTATION_GROUPS, MOVE_INFO, suffixText, allVariants, quizOptions, moveMastered,
-  caseState, caseSetup, stripRotations, simplify, practiceSetup, centersHome, maskedColors, caseMask, isoSVG, topSVG, caseSVG, CROSS, crossScramble, srUpdate, isDue, BOX_DAYS, GRAY,
+  TRIGGERS, segmentAlg, algWithParens, orderOf, caseState, caseSetup, stripRotations, simplify, practiceSetup, centersHome, maskedColors, caseMask, isoSVG, topSVG, caseSVG, CROSS, crossScramble, srUpdate, isDue, BOX_DAYS, GRAY,
 };
 if (typeof module !== 'undefined') module.exports = Logic;

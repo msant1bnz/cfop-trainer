@@ -1,11 +1,11 @@
 // CFOP Trainer — interfaz
 const L = Logic;
-const VERSION = '2.0.3';
+const VERSION = '3.0';
 const STORE = 'cfop.v1';
 
 // ---------- datos
 function defaultDb() {
-  return { v: 1, notation: {}, quizzes: [], solves: [], cases: {}, cross: [], settings: { inspection: false, speed: 1 } };
+  return { v: 1, notation: {}, quizzes: [], solves: [], cases: {}, cross: [], lessons: {}, flash: [], last: null, settings: { inspection: false, speed: 1 } };
 }
 let db = load();
 function load() {
@@ -24,6 +24,9 @@ function normalize(d) {
     quizzes: Array.isArray(d.quizzes) ? d.quizzes : [],
     solves: Array.isArray(d.solves) ? d.solves.filter(s => s && typeof s.ms === 'number') : [],
     cases: d.cases && typeof d.cases === 'object' ? d.cases : {},
+    lessons: d.lessons && typeof d.lessons === 'object' ? d.lessons : {},
+    flash: Array.isArray(d.flash) ? d.flash : [],
+    last: d.last && typeof d.last === 'object' ? d.last : null,
     cross: Array.isArray(d.cross) ? d.cross.filter(x => x && typeof x.ms === 'number') : [],
     settings: Object.assign(base.settings, d.settings || {}),
   };
@@ -33,7 +36,7 @@ function save() { try { localStorage.setItem(STORE, JSON.stringify(db)); } catch
 // ---------- estado temporal
 const ui = {
   tab: 'aprender', sub: null, stack: [],
-  set: 'f2l', setFilter: 'todos', caseId: null, pi: 0, playing: false, tr: null, cx: null, cxLvl: 'todas',
+  set: 'f2l', caseId: null, trigId: null, trigReps: 1, lesson: 0, pi: 0, playing: false, demoKey: null, fl: null, flashSet: 'oll2', flashN: 10, flashRot: true, cx: null, cxLvl: 'todas',
   nota: { move: 'R', suf: '' },
   quizCfg: { mode: 'ver', pool: 'caras', n: 20 },
   quiz: null,
@@ -112,7 +115,8 @@ function back() {
     const leaving = ui.sub;
     ui.sub = ui.stack.length ? ui.stack.pop() : null;
     if (leaving === 'quiz') ui.quiz = null;
-    if (leaving === 'case') ui.playing = false;
+    if (leaving === 'case' || leaving === 'trigger' || leaving === 'lesson') { ui.playing = false; ui.demoKey = null; }
+    if (leaving === 'flash') ui.fl = null;
     window.scrollTo(0, 0);
   }, 'pop');
 }
@@ -181,42 +185,36 @@ function navbar(label, right = '') {
 
 function routeRows() {
   const n = masteredCount(), total = FACE_VARIANTS.length;
-  const crossN = db.cross.length;
-  const rows = [`<button class="li" data-act="go" data-v="nota"><span class="badge" style="background:#8E8E93">Aa</span>
-      <span class="grow"><span class="row"><span style="font-weight:600">Notación</span><span class="sub num">${n} de ${total}</span></span><span class="bar"><i style="width:${n / total * 100}%"></i></span></span>
-      <span class="chev" style="${notationDone() ? 'color:var(--green)' : ''}">${ic(notationDone() ? 'check' : 'chev', 20, notationDone() ? 2.2 : 1.8)}</span></button>`,
-    `<button class="li" data-act="go" data-v="crossinfo"><span class="badge" style="background:#fff">+</span>
-      <span class="grow"><span class="row"><span style="font-weight:600">Cross</span><span class="sub num">${crossN ? crossN + (crossN === 1 ? ' cruz' : ' cruces') : 'Intuitiva'}</span></span><span class="bar"><i style="width:${Math.min(100, crossN / 50 * 100)}%"></i></span></span>
-      <span class="chev">${ic('chev', 20)}</span></button>`];
-  for (const set of SET_ORDER) {
-    const info = SETS[set], tot = casesOf(set).length, m = masteredIn(set), lr = learningIn(set);
-    const rec = (set === 'oll' && masteredIn('oll2') < 10) || (set === 'pll' && masteredIn('pll2') < 6);
-    rows.push(`<button class="li" data-act="openSet" data-v="${set}"><span class="badge" style="background:${info.col}">${info.badge}</span>
-      <span class="grow"><span class="row"><span style="font-weight:600">${info.title}</span><span class="sub num">${m} de ${tot}</span></span>
-      ${rec && !m && !lr ? `<span class="sub">Recomendado después de ${set === 'oll' ? 'OLL' : 'PLL'} en 2 pasos</span>` : `<span class="bar"><i style="width:${m / tot * 100}%"></i></span>`}</span>
-      <span class="chev" style="${m === tot ? 'color:var(--green)' : ''}">${ic(m === tot ? 'check' : 'chev', 20, m === tot ? 2.2 : 1.8)}</span></button>`);
-  }
+  const crossN = db.cross.length, lessonsN = Object.keys(db.lessons || {}).length;
+  const row = (act, v, ab, col, name, sub, extra = '') => `<button class="li" data-act="${act}" data-v="${v}"><span class="badge" style="background:${col}">${ab}</span>
+      <span class="grow"><span class="row"><span style="font-weight:600">${name}</span><span class="sub num">${sub}</span></span>${extra}</span><span class="chev">${ic('chev', 20)}</span></button>`;
+  const rows = [
+    row('go', 'nota', 'Aa', '#8E8E93', 'Notación', `${n} de ${total}`, `<span class="bar"><i style="width:${n / total * 100}%"></i></span>`),
+    row('go', 'triggers', '( )', '#64D2FF', 'Triggers', `${L.TRIGGERS.length} secuencias`, `<span class="sub">Movimientos fijos que se repiten</span>`),
+    row('go', 'crossinfo', '+', '#fff', 'Cross', crossN ? crossN + (crossN === 1 ? ' cruz' : ' cruces') : 'Intuitiva'),
+    row('go', 'f2lint', 'F2L', '#30D158', 'F2L intuitivo', `${lessonsN} de ${F2L_LESSONS.length} lecciones`),
+  ];
+  for (const set of SET_ORDER) rows.push(row('openSet', set, SETS[set].badge, SETS[set].col, set === 'f2l' ? 'F2L · algoritmos' : SETS[set].title, `${casesOf(set).length} casos`));
   return rows.join('');
 }
 function nextStep() {
-  if (!notationDone()) return { t: 'Notación', s: `${masteredCount()} de 18 giros dominados`, act: 'go', v: 'nota', b: 'Seguir aprendiendo' };
-  if (db.cross.length < 20) return { t: 'Cross', s: 'Practica la cruz hasta que salga sola', act: 'go', v: 'crossinfo', b: 'Practicar la cruz' };
-  for (const set of ['f2l', 'oll2', 'pll2', 'oll', 'pll']) {
-    const pend = casesOf(set).find(c => stOf(c.id) === 'por aprender');
-    if (pend && (learningIn(set) < 4)) return { t: SETS[set].title, s: `Siguiente: ${pend.name}`, act: 'openCase', v: pend.id, b: 'Aprender este caso' };
-    if (masteredIn(set) < casesOf(set).length && set !== 'oll' && set !== 'pll') return { t: SETS[set].title, s: `${learningIn(set)} casos en práctica`, act: 'openSet', v: set, b: 'Practicar' };
+  const last = db.last;
+  if (last) {
+    if (last.kind === 'set' && SETS[last.id]) return { t: SETS[last.id].title, s: 'Donde quedaste', act: 'openSet', v: last.id, b: 'Continuar' };
+    if (last.kind === 'case' && caseById[last.id]) return { t: caseById[last.id].name, s: SETS[caseById[last.id].set].title, act: 'openCase', v: last.id, b: 'Continuar' };
+    if (last.kind === 'lesson' && F2L_LESSONS[last.id]) return { t: F2L_LESSONS[last.id].title, s: 'F2L intuitivo', act: 'openLesson', v: last.id, b: 'Continuar' };
   }
-  return { t: 'Todo listo', s: 'Sigue repasando y bajando tus tiempos', act: 'tab', v: 'crono', b: 'Ir al cronómetro' };
+  if (!notationDone()) return { t: 'Notación', s: `${masteredCount()} de 18 giros dominados`, act: 'go', v: 'nota', b: 'Seguir aprendiendo' };
+  return { t: 'F2L intuitivo', s: 'Entiende cómo se arman los pares', act: 'go', v: 'f2lint', b: 'Empezar' };
 }
 function viewHome() {
-  const nx = nextStep(), due = allDue().length;
+  const nx = nextStep();
   return `<div class="screen">
     <p class="eyebrow">CFOP Trainer</p>
     <h1>Aprender</h1>
     <div class="card"><p class="eyebrow">Continuar</p>
       <div class="col"><h2>${esc(nx.t)}</h2><span class="muted small">${esc(nx.s)}</span></div>
-      <button class="btn primary" data-act="${nx.act}" data-v="${nx.v}">${esc(nx.b)}</button>
-      ${due ? `<button class="btn tint" data-act="review">${ic('replay', 20)}Repaso de hoy · ${due} ${due === 1 ? 'caso' : 'casos'}</button>` : ''}</div>
+      <button class="btn primary" data-act="${nx.act}" data-v="${nx.v}">${esc(nx.b)}</button></div>
     <p class="eyebrow">Tu ruta</p>
     <div class="list">${routeRows()}</div>
   </div>${tabbar()}`;
@@ -355,25 +353,21 @@ function viewQuiz() {
 }
 
 function viewTrain() {
-  const last = db.quizzes[db.quizzes.length - 1];
-  const due = allDue();
+  const lastQ = db.quizzes[db.quizzes.length - 1];
   const cs = crossStats();
   const row = (act, v, ab, col, name, sub, right = '') => `<button class="li" data-act="${act}" data-v="${v}"><span class="badge" style="background:${col}">${ab}</span><span class="grow" style="gap:2px"><span style="font-weight:600">${name}</span><span class="sub">${sub}</span></span><span class="sub num">${right}</span><span class="chev">${ic('chev', 18)}</span></button>`;
-  const setRow = set => { const l = learningIn(set) + masteredIn(set), d = dueIn(set); return row('openSet', set, SETS[set].badge, SETS[set].col, SETS[set].title, l ? `${l} en práctica${d ? ` · ${d} para hoy` : ''}` : 'Ningún caso en práctica aún'); };
+  const flashRow = set => { const last = (db.flash || []).filter(x => x.set === set).slice(-1)[0]; return row('flashSet', set, SETS[set].badge, SETS[set].col, SETS[set].title, `${casesOf(set).length} casos`, last ? `${last.ok}/${last.total}` : ''); };
   return `<div class="screen">
     <p class="eyebrow">CFOP Trainer</p>
     <h1>Entrenar</h1>
-    <div class="card">
-      <p class="eyebrow">Repaso de hoy</p>
-      ${due.length ? `<div class="col"><h2 class="num">${due.length} ${due.length === 1 ? 'caso' : 'casos'}</h2><span class="muted small">${SET_ORDER.filter(s => dueIn(s)).map(s => `${dueIn(s)} de ${SETS[s].title}`).join(' · ')}</span></div>
-        <button class="btn primary" data-act="review">Empezar repaso</button>`
-      : `<span class="muted" style="font-size:15px">No tienes repasos pendientes. Marca casos como "Aprendiendo" en Aprender y aparecerán aquí cuando toque repasarlos.</span>`}
-    </div>
-    <p class="eyebrow">Por etapa</p>
+    <div class="list">${row('goCross', '', '+', '#fff', 'Cross', 'Mezcla real, inspección y solución más corta', cs ? L.fmtTime(cs.ms) : '')}</div>
+    <p class="eyebrow">Practicar de memoria</p>
+    <p class="muted small" style="margin-top:-8px">Ves el dibujo del caso, haces el algoritmo en tu cubo y compruebas.</p>
+    <div class="list">${FLASH_SETS.map(flashRow).join('')}</div>
+    <p class="eyebrow">Más</p>
     <div class="list">
-      ${row('goCross', '', '+', '#fff', 'Cross', 'Mezcla real, inspección y solución más corta', cs ? L.fmtTime(cs.ms) : '')}
-      ${SET_ORDER.map(setRow).join('')}
-      ${row('go', 'quiz', 'Aa', '#8E8E93', 'Notación', `${masteredCount()} de 18 giros dominados`, last ? `${last.ok}/${last.total}` : '')}
+      ${row('go', 'triggers', '( )', '#64D2FF', 'Triggers', 'Repite cada uno hasta que salga solo')}
+      ${row('go', 'quiz', 'Aa', '#8E8E93', 'Notación', `${masteredCount()} de 18 giros dominados`, lastQ ? `${lastQ.ok}/${lastQ.total}` : '')}
     </div>
     <button class="btn tint" data-act="tab" data-v="crono">${ic('timer', 20)}Ir al cronómetro</button>
   </div>${tabbar()}`;
@@ -447,7 +441,11 @@ function render(animate = false, dir = null) {
   else if (ui.sub === 'quiz') html = viewQuiz();
   else if (ui.sub === 'set') html = viewSet();
   else if (ui.sub === 'case') html = viewCase();
-  else if (ui.sub === 'train') html = viewTrainer();
+  else if (ui.sub === 'triggers') html = viewTriggers();
+  else if (ui.sub === 'trigger') html = viewTrigger();
+  else if (ui.sub === 'f2lint') html = viewF2LIntro();
+  else if (ui.sub === 'lesson') html = viewLesson();
+  else if (ui.sub === 'flash') html = viewFlash();
   else if (ui.sub === 'crossinfo') html = viewCrossInfo();
   else if (ui.sub === 'cross') html = viewCross();
   else if (ui.tab === 'aprender') html = viewHome();
@@ -502,9 +500,9 @@ const actions = {
     if (v === 'nota') setTimeout(playNotation, 450);
   },
   back: () => {
-    const q = ui.quiz, t = ui.tr;
+    const q = ui.quiz, f = ui.fl;
     const midQuiz = ui.sub === 'quiz' && q && q.i < q.qs.length && q.i > 0;
-    const midTrain = ui.sub === 'train' && t && t.phase !== 'done' && t.i > 0;
+    const midTrain = ui.sub === 'flash' && f && !f.done && f.i > 0;
     if (midQuiz || midTrain) {
       ask({ title: midQuiz ? '¿Salir de la práctica?' : '¿Salir del entrenamiento?', text: 'Lo que ya respondiste quedó guardado.', buttons: [{ label: 'Salir', kind: 'primary', val: 1 }, { label: 'Seguir', val: 0 }] })
         .then(v => { if (v) back(); });
@@ -586,9 +584,9 @@ const actions = {
     const v = await ask({ title: '¿Borrar todos los datos?', text: 'Se borra tu avance, tus prácticas y tus tiempos de este teléfono.', buttons: [{ label: 'Exportar respaldo primero', kind: 'primary', val: 'exp' }, { label: 'Borrar todo', kind: 'danger', val: 1 }, { label: 'Cancelar', val: 0 }] });
     if (v === 'exp') { actions.export(); return; }
     if (!v) return;
-    const v2 = await ask({ title: '¿Seguro?', text: `Se perderán ${db.solves.length} tiempos, ${db.cross.length} cruces y el avance de ${Object.keys(db.cases).length} casos y ${Object.keys(db.notation).length} giros. No se puede deshacer.`, buttons: [{ label: 'Sí, borrar todo', kind: 'danger', val: 1 }, { label: 'Cancelar', val: 0 }] });
+    const v2 = await ask({ title: '¿Seguro?', text: `Se perderán ${db.solves.length} tiempos, ${db.cross.length} cruces, ${(db.flash || []).length} prácticas y el avance de ${Object.keys(db.notation).length} giros. No se puede deshacer.`, buttons: [{ label: 'Sí, borrar todo', kind: 'danger', val: 1 }, { label: 'Cancelar', val: 0 }] });
     if (!v2) return;
-    db = defaultDb(); save(); ui.tr = null; ui.cx = null; render(); toast('Datos borrados');
+    db = defaultDb(); save(); ui.fl = null; ui.cx = null; render(); toast('Datos borrados');
   },
 };
 
@@ -610,7 +608,7 @@ async function importFile(input) {
     const d = JSON.parse(await f.text());
     if (!d || d.v !== 1) throw new Error('formato');
     const nd = normalize(d);
-    const v = await ask({ title: '¿Importar este respaldo?', text: `Trae ${nd.solves.length} tiempos, ${nd.cross.length} cruces y el avance de ${Object.keys(nd.cases).length} casos. Reemplaza lo que hay en este teléfono.`, buttons: [{ label: 'Importar', kind: 'primary', val: 1 }, { label: 'Cancelar', val: 0 }] });
+    const v = await ask({ title: '¿Importar este respaldo?', text: `Trae ${nd.solves.length} tiempos, ${nd.cross.length} cruces y ${nd.flash.length} prácticas. Reemplaza lo que hay en este teléfono.`, buttons: [{ label: 'Importar', kind: 'primary', val: 1 }, { label: 'Cancelar', val: 0 }] });
     if (v) { db = nd; save(); render(); toast('Respaldo importado'); }
   } catch (_) { toast('Ese archivo no es un respaldo válido'); }
   input.value = '';
@@ -714,6 +712,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-ch]'); if (!el) return;
   if (el.dataset.ch === 'insp') { db.settings.inspection = el.checked; save(); }
+  if (el.dataset.ch === 'flashRot') { ui.flashRot = el.checked; }
   if (el.dataset.ch === 'import') importFile(el);
 });
 document.addEventListener('pointerdown', e => {

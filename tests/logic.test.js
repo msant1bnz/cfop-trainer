@@ -99,3 +99,10 @@ for (const c of CASES) for (const u of [0, 1, 2, 3]) {
 }
 assert.strictEqual(L.stripRotations("y R"), 'B');
 console.log('OK etapas 2-4 · tabla de la cruz en', ms, 'ms');
+
+// ---- triggers
+assert.strictEqual(L.algWithParens("R U R' U' R' F R F'"), "(R U R' U') (R' F R F')");
+assert.strictEqual(L.algWithParens("R U R' U R U2 R' F R U R' U' F'"), "(R U R' U R U2 R') (F R U R' U' F')");
+for (const c of CASES) { const flat = L.segmentAlg(c.alg).flatMap(g => g.moves).join(' '); assert.strictEqual(flat, L.parseAlg(c.alg).map(L.moveToString).join(' '), 'segmentar no cambia ' + c.id); }
+for (const t of L.TRIGGERS) assert(L.orderOf(t.alg) > 1, 'orden ' + t.id);
+console.log('OK triggers');

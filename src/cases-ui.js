@@ -1,4 +1,4 @@
-// CFOP Trainer — Cross, casos (F2L, OLL, PLL), fichas y entrenadores
+// CFOP Trainer — Cross, triggers, F2L intuitivo, casos (F2L, OLL, PLL), fichas y práctica de memoria
 const SETS = {
   f2l: { title: 'F2L', badge: 'F2L', col: '#30D158', intro: 'Junta una esquina blanca con su arista arriba y mételas juntas en su ranura. Todos los casos se muestran con la ranura de adelante a la derecha (verde con naranjo). Lo gris no importa.' },
   oll2: { title: 'OLL en 2 pasos', badge: 'O2', col: '#FFD60A', intro: 'Primero haces la cruz amarilla (punto, L o línea) y después orientas las esquinas (7 casos). Solo importa dónde está el amarillo.' },
@@ -7,6 +7,7 @@ const SETS = {
   pll: { title: 'PLL completo', badge: 'PLL', col: '#FF9F0A', intro: 'Los 21 casos para terminar el cubo en un solo paso. Seis ya los conoces del método en 2 pasos.' },
 };
 const SET_ORDER = ['f2l', 'oll2', 'pll2', 'oll', 'pll'];
+const FLASH_SETS = ['oll2', 'pll2', 'oll', 'pll'];
 const F2L_TIPS = {
   'Arriba, con el blanco al costado': 'La esquina y la arista están arriba y el blanco de la esquina mira hacia un costado. Júntalas en un bloque y mételas juntas.',
   'Arriba, con el blanco hacia arriba': 'Con el blanco hacia arriba no se pueden meter directo: primero hay que separarlas o girar la esquina.',
@@ -39,106 +40,74 @@ const PLL_TIPS = {
 };
 const caseById = {}; for (const c of CASES) caseById[c.id] = c;
 const casesOf = set => CASES.filter(c => c.set === set);
-const recOf = id => db.cases[id] || null;
-const stOf = id => (db.cases[id] && db.cases[id].st) || 'por aprender';
-const masteredIn = set => casesOf(set).filter(c => stOf(c.id) === 'dominado').length;
-const learningIn = set => casesOf(set).filter(c => stOf(c.id) === 'aprendiendo').length;
-const dueIn = set => casesOf(set).filter(c => L.isDue(recOf(c.id))).length;
-const allDue = () => CASES.filter(c => L.isDue(recOf(c.id)));
+const trigById = {}; for (const t of Logic.TRIGGERS) trigById[t.id] = t;
 function caseTip(c) {
   if (c.set === 'f2l') return F2L_TIPS[c.group] || '';
   if (c.set === 'pll' || c.set === 'pll2') { const k = c.id.split('-')[1]; return PLL_TIPS[k] || (k === 'faros' ? 'Hay faros en un costado: dos esquinas iguales. Ponlos atrás y haz el T perm.' : 'Ningún costado tiene faros: las esquinas están cambiadas en diagonal.'); }
   if (c.mask === 'olledge') return 'Mira solo las aristas amarillas de arriba (las esquinas da lo mismo).';
   return `Grupo: ${c.group}. Fíjate en la forma que hace el amarillo arriba y en los costados.`;
 }
+const shortName = c => c.name.replace(/^OLL /, '');
+
+// ---------- fichas de movimientos (con triggers entre paréntesis)
 function tokHTML(alg, cls = '', start = 0) {
   return L.parseAlg(alg).map((m, i) => `<span class="tok ${cls}" data-tok="${start + i}">${pretty(L.moveToString(m))}</span>`).join('');
 }
-function statusDot(id) {
-  const st = stOf(id);
-  if (st === 'dominado') return '<span class="sdot" style="background:var(--green)"></span>';
-  if (st === 'aprendiendo') return '<span class="sdot" style="background:var(--accent)"></span>';
-  return '';
+function groupedTokHTML(alg, start = 0) {
+  let i = start, out = '';
+  for (const g of L.segmentAlg(alg)) {
+    const toks = g.moves.map(m => `<span class="tok" data-tok="${i++}">${pretty(m)}</span>`).join('');
+    out += g.trigger ? `<span class="tgrp" title="${esc(g.trigger.name)}"><span class="par">(</span>${toks}<span class="par">)</span></span>` : toks;
+  }
+  return out;
 }
+function prettyParens(alg) { return pretty(L.algWithParens(alg)); }
+function triggerChips(alg) {
+  const seen = []; for (const g of L.segmentAlg(alg)) if (g.trigger && !seen.includes(g.trigger)) seen.push(g.trigger);
+  if (!seen.length) return '';
+  return `<div class="chips" style="justify-content:center">${seen.map(t => `<button class="chip sm" data-act="openTrigger" data-v="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
+}
+const usesOf = id => CASES.filter(c => L.segmentAlg(c.alg).some(g => g.trigger && g.trigger.id === id));
 
-// ---------- lista de casos
-function viewSet() {
-  const set = ui.set, info = SETS[set], list = casesOf(set);
-  const f = ui.setFilter || 'todos';
-  const show = list.filter(c => f === 'todos' || stOf(c.id) === f);
-  const groups = [];
-  for (const c of show) { let g = groups.find(x => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push(c); }
-  const pool = practicePool(set);
-  return `<div class="screen">
-    ${navbar(ui.tab === 'aprender' ? 'Aprender' : 'Volver', `${masteredIn(set)} de ${list.length} dominados`)}
-    <h1>${info.title}</h1>
-    <p class="muted" style="font-size:15px">${info.intro}</p>
-    <div class="seg" role="group" aria-label="Filtro">
-      ${[['todos', 'Todos'], ['aprendiendo', 'Aprendiendo'], ['por aprender', 'Pendientes'], ['dominado', 'Dominados']].map(([v, l]) => `<button class="${f === v ? 'on' : ''}" data-act="setFilter" data-v="${v}">${l}</button>`).join('')}</div>
-    <div class="row small muted" style="justify-content:flex-start;gap:14px"><span class="row" style="gap:6px"><span class="sdot static" style="background:var(--green)"></span>Dominado</span><span class="row" style="gap:6px"><span class="sdot static" style="background:var(--accent)"></span>Aprendiendo</span></div>
-    ${groups.length ? groups.map(g => `<div class="row"><p class="eyebrow">${esc(g.name)}</p><span class="sub num">${g.items.length}</span></div>
-      <div class="thumbs">${g.items.map(c => `<button class="thumb" data-act="openCase" data-v="${c.id}" aria-label="${esc(c.name)}">${statusDot(c.id)}${L.caseSVG(c, 92)}<span>${esc(c.name.replace(/^OLL /, ''))}</span></button>`).join('')}</div>`).join('')
-      : `<p class="muted center">No hay casos con este filtro.</p>`}
-    <button class="btn primary" data-act="practiceSet" ${pool.length ? '' : 'disabled'}>${pool.length ? `Practicar (${Math.min(pool.length, 12)} casos)` : 'Marca casos como "Aprendiendo" para practicar'}</button>
-  </div>${tabbar()}`;
+// ---------- reproductor 3D genérico (fichas, triggers y lecciones)
+function demoOf() {
+  if (ui.sub === 'case') {
+    const c = caseById[ui.caseId], su = L.caseSetup(c);
+    return { key: 'case:' + c.id, state: su.state, seq: L.parseAlg(su.full), mask: L.caseMask(c) };
+  }
+  if (ui.sub === 'trigger') {
+    const t = trigById[ui.trigId], reps = ui.trigReps || 1;
+    const seq = []; for (let r = 0; r < reps; r++) seq.push(...L.parseAlg(t.alg));
+    return { key: 'trig:' + t.id + ':' + reps, state: L.solved(), seq, mask: null };
+  }
+  if (ui.sub === 'lesson') {
+    const ls = F2L_LESSONS[ui.lesson];
+    if (!ls.alg) return null;
+    return { key: 'lesson:' + ui.lesson, state: L.caseState(ls.alg), seq: L.parseAlg(ls.alg), mask: 'f2l' };
+  }
+  return null;
 }
-function practicePool(set) {
-  const list = set ? casesOf(set) : CASES;
-  const due = list.filter(c => L.isDue(recOf(c.id)));
-  const learning = list.filter(c => stOf(c.id) === 'aprendiendo' && !due.includes(c));
-  return [...due, ...learning];
+function playerControls() {
+  return `<div class="row" style="justify-content:center;gap:12px">
+    <button class="iconbtn" style="background:var(--card2)" data-act="pFirst" aria-label="Al inicio">${ic('first', 20)}</button>
+    <button class="iconbtn" style="background:var(--card2)" data-act="pPrev" aria-label="Paso anterior">${ic('back', 20)}</button>
+    <button class="iconbtn" id="pPlay" style="width:60px;height:60px;background:var(--accent);color:#000" data-act="pPlay" aria-label="Reproducir">${ic('play', 24)}</button>
+    <button class="iconbtn" style="background:var(--card2)" data-act="pNext" aria-label="Paso siguiente">${ic('chev', 20)}</button>
+    <button class="iconbtn" style="background:var(--card2)" data-act="pLast" aria-label="Al final">${ic('last', 20)}</button>
+  </div>`;
 }
-
-// ---------- ficha de un caso
-function viewCase() {
-  const c = caseById[ui.caseId], su = L.caseSetup(c), rec = recOf(c.id), st = stOf(c.id);
-  const pre = su.pre ? L.parseAlg(su.pre).length : 0, n = L.parseAlg(c.alg).length;
-  const toks = (su.pre ? tokHTML(su.pre, 'auf', 0) : '') + tokHTML(c.alg, '', pre) + (su.post ? tokHTML(su.post, 'auf', pre + n) : '');
-  const isLL = c.set !== 'f2l';
-  const pct = rec && rec.n ? Math.round(rec.ok / rec.n * 100) : null;
-  const next = rec && rec.st !== 'por aprender' ? (L.isDue(rec) ? 'hoy' : relDay(rec.due)) : null;
-  return `<div class="screen" style="gap:14px">
-    ${navbar(SETS[c.set].title, casePos(c))}
-    <div class="row" style="align-items:flex-end"><div class="col"><p class="eyebrow">${esc(c.group)}</p><h1>${esc(c.name)}</h1></div>${isLL ? `<div style="flex:none">${L.caseSVG(c, 76)}</div>` : ''}</div>
-    <div class="card" style="gap:12px;padding-top:6px">
-      <div class="cubebox" id="cubeMount"><span class="cube-hint">Arrastra para girar · ⏮ vuelve al inicio</span></div>
-      <div class="toks" id="toks">${toks}</div>
-      ${su.pre || su.post ? `<span class="muted xs center">En gris: giros de U para alinear (pueden variar).</span>` : ''}
-      <div class="row" style="justify-content:center;gap:12px">
-        <button class="iconbtn" style="background:var(--card2)" data-act="pFirst" aria-label="Al inicio">${ic('first', 20)}</button>
-        <button class="iconbtn" style="background:var(--card2)" data-act="pPrev" aria-label="Paso anterior">${ic('back', 20)}</button>
-        <button class="iconbtn" id="pPlay" style="width:60px;height:60px;background:var(--accent);color:#000" data-act="pPlay" aria-label="Reproducir">${ic('play', 24)}</button>
-        <button class="iconbtn" style="background:var(--card2)" data-act="pNext" aria-label="Paso siguiente">${ic('chev', 20)}</button>
-        <button class="iconbtn" style="background:var(--card2)" data-act="pLast" aria-label="Al final">${ic('last', 20)}</button>
-      </div>
-    </div>
-    <div class="card" style="gap:8px"><p class="eyebrow">Cómo reconocerlo</p><span style="font-size:15px">${esc(caseTip(c))}</span>
-      ${c.alt ? `<p class="eyebrow" style="margin-top:6px">Alternativa</p><span class="alg">${pretty(c.alt)}</span>` : ''}</div>
-    <div class="seg" role="group" aria-label="Estado">
-      ${[['por aprender', 'Por aprender'], ['aprendiendo', 'Aprendiendo'], ['dominado', 'Dominado']].map(([v, l]) => `<button class="${st === v ? 'on' : ''}" data-act="setStatus" data-v="${v}">${l}</button>`).join('')}</div>
-    ${rec && rec.n ? `<div class="grid3"><div class="stat"><span>Prácticas</span><b class="num">${rec.n}</b></div><div class="stat"><span>Aciertos</span><b class="num">${pct}%</b></div><div class="stat"><span>${rec.best ? 'Mejor' : 'Repaso'}</span><b class="num">${rec.best ? L.fmtTime(rec.best) : esc(next || '—')}</b></div></div>` : ''}
-    <button class="btn primary" data-act="practiceCase">Practicar este caso</button>
-  </div>${tabbar()}`;
-}
-function casePos(c) { const l = casesOf(c.set); return `${l.indexOf(c) + 1} de ${l.length}`; }
-function relDay(ts) {
-  const d = Math.round((new Date(ts).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
-  return d <= 0 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} días`;
-}
-
-// reproductor
-function playerSeq() { const c = caseById[ui.caseId]; return L.parseAlg(L.caseSetup(c).full); }
-function playerStateAt(i) { const c = caseById[ui.caseId]; return L.applyAlg(L.caseSetup(c).state, playerSeq().slice(0, i)); }
+function playerSeq() { const d = demoOf(); return d ? d.seq : []; }
+function playerStateAt(i) { const d = demoOf(); return L.applyAlg(d.state, d.seq.slice(0, i)); }
 function playerMark(i) {
   ui.pi = i;
   document.querySelectorAll('#toks .tok').forEach(t => { const k = +t.dataset.tok; t.classList.toggle('done', k < i); t.classList.toggle('cur', k === i); });
   const b = $('#pPlay'); if (b) { b.innerHTML = ui.playing ? ic('pause', 24) : ic('play', 24); b.setAttribute('aria-label', ui.playing ? 'Pausar' : 'Reproducir'); }
 }
 function playerJump(i) {
-  const c = caseById[ui.caseId], n = playerSeq().length;
-  i = Math.max(0, Math.min(n, i));
+  const d = demoOf(); if (!d) return;
+  i = Math.max(0, Math.min(d.seq.length, i));
   ui.playing = false;
-  getCube().setState(playerStateAt(i), L.caseMask(c));
+  getCube().setState(playerStateAt(i), d.mask);
   playerMark(i);
 }
 async function playerPlay() {
@@ -157,62 +126,178 @@ async function playerStep() {
   const ok = await getCube().play([seq[i]]);
   if (ok) playerMark(i + 1);
 }
+function remember(kind, id, title) { db.last = { kind, id, title }; save(); }
 
-// ---------- entrenador de casos
-function startTraining(ids, reps = 1) {
-  let list = [];
-  for (let r = 0; r < reps; r++) list.push(...ids);
-  if (reps === 1) for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  ui.tr = { ids: list.slice(0, 12), i: 0, ok: 0, fails: [], phase: 'setup', showCase: false };
-  prepTrain();
+// ---------- lista de casos
+function viewSet() {
+  const set = ui.set, info = SETS[set], list = casesOf(set);
+  const groups = [];
+  for (const c of list) { let g = groups.find(x => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push(c); }
+  return `<div class="screen">
+    ${navbar(ui.tab === 'aprender' ? 'Aprender' : 'Volver', `${list.length} casos`)}
+    <h1>${info.title}</h1>
+    <p class="muted" style="font-size:15px">${info.intro}</p>
+    ${set === 'f2l' ? `<button class="btn tint" data-act="go" data-v="f2lint">${ic('book', 20)}Antes: F2L intuitivo</button>` : ''}
+    ${FLASH_SETS.includes(set) ? `<button class="btn primary" data-act="flashSet" data-v="${set}">${ic('target', 20)}Practicar de memoria</button>` : ''}
+    ${groups.map(g => `<div class="row"><p class="eyebrow">${esc(g.name)}</p><span class="sub num">${g.items.length}</span></div>
+      <div class="thumbs">${g.items.map(c => `<button class="thumb" data-act="openCase" data-v="${c.id}" aria-label="${esc(c.name)}">${L.caseSVG(c, 92)}<span>${esc(shortName(c))}</span></button>`).join('')}</div>`).join('')}
+  </div>${tabbar()}`;
 }
-function prepTrain() {
-  const t = ui.tr; const c = caseById[t.ids[t.i]];
-  t.extraU = Math.floor(Math.random() * 4);
-  t.setup = L.practiceSetup(c, t.extraU);
-  t.phase = 'setup'; t.showCase = false; t.ms = null;
+
+// ---------- ficha de un caso
+function viewCase() {
+  const c = caseById[ui.caseId], su = L.caseSetup(c);
+  const pre = su.pre ? L.parseAlg(su.pre).length : 0, n = L.parseAlg(c.alg).length;
+  const toks = (su.pre ? tokHTML(su.pre, 'auf', 0) : '') + groupedTokHTML(c.alg, pre) + (su.post ? tokHTML(su.post, 'auf', pre + n) : '');
+  const isLL = c.set !== 'f2l';
+  return `<div class="screen" style="gap:14px">
+    ${navbar(SETS[c.set].title, casePos(c))}
+    <div class="row" style="align-items:flex-end"><div class="col"><p class="eyebrow">${esc(c.group)}</p><h1>${esc(c.name)}</h1></div>${isLL ? `<div style="flex:none">${L.caseSVG(c, 76)}</div>` : ''}</div>
+    <div class="card" style="gap:12px;padding-top:6px">
+      <div class="cubebox" id="cubeMount"><span class="cube-hint">Arrastra para girar · ⏮ vuelve al inicio</span></div>
+      <div class="toks" id="toks">${toks}</div>
+      ${su.pre || su.post ? `<span class="muted xs center">Sin paréntesis y en gris: giros de U para alinear.</span>` : ''}
+      ${playerControls()}
+      ${triggerChips(c.alg)}
+    </div>
+    <div class="card" style="gap:8px"><p class="eyebrow">Cómo reconocerlo</p><span style="font-size:15px">${esc(caseTip(c))}</span>
+      ${c.alt ? `<p class="eyebrow" style="margin-top:6px">Alternativa</p><span class="alg">${prettyParens(c.alt)}</span>` : ''}</div>
+    ${FLASH_SETS.includes(c.set) ? `<button class="btn tint" data-act="flashSet" data-v="${c.set}">${ic('target', 20)}Practicar ${esc(SETS[c.set].title)} de memoria</button>` : ''}
+  </div>${tabbar()}`;
 }
-function viewTrainer() {
-  const t = ui.tr;
-  if (!t) return `<div class="screen">${navbar('Volver')}<p class="muted">Nada que practicar.</p></div>`;
-  if (t.phase === 'done') {
-    const fails = [...new Set(t.fails)].map(id => caseById[id]);
+function casePos(c) { const l = casesOf(c.set); return `${l.indexOf(c) + 1} de ${l.length}`; }
+
+// ---------- triggers
+function viewTriggers() {
+  const rows = L.TRIGGERS.map(t => {
+    const n = usesOf(t.id).length;
+    return `<button class="li" data-act="openTrigger" data-v="${t.id}"><span class="grow" style="gap:2px"><span style="font-weight:600">${esc(t.name)}</span><span class="sub alg">${pretty(t.alg)}</span></span><span class="sub num">${n ? `en ${n}` : ''}</span><span class="chev">${ic('chev', 18)}</span></button>`;
+  }).join('');
+  return `<div class="screen">
+    ${navbar(ui.tab === 'aprender' ? 'Aprender' : 'Volver')}
+    <h1>Triggers</h1>
+    <p class="muted" style="font-size:15px">Secuencias cortas que se repiten dentro de muchos algoritmos. En las fichas aparecen entre paréntesis. Si las tienes en los dedos, aprender algoritmos nuevos es mucho más fácil: piensas en bloques y no en letras sueltas.</p>
+    <div class="list">${rows}</div>
+  </div>${tabbar()}`;
+}
+function viewTrigger() {
+  const t = trigById[ui.trigId], reps = ui.trigReps || 1, ord = L.orderOf(t.alg);
+  const uses = usesOf(t.id);
+  let toks = '', k = 0;
+  for (let r = 0; r < reps; r++) { toks += `<span class="tgrp"><span class="par">(</span>${L.parseAlg(t.alg).map(m => `<span class="tok" data-tok="${k++}">${pretty(L.moveToString(m))}</span>`).join('')}<span class="par">)</span></span>`; }
+  return `<div class="screen" style="gap:14px">
+    ${navbar('Triggers')}
+    <div class="col"><p class="eyebrow">Trigger</p><h1>${esc(t.name)}</h1></div>
+    <div class="card" style="gap:12px;padding-top:6px">
+      <div class="cubebox" id="cubeMount"><span class="cube-hint">Parte del cubo armado</span></div>
+      <div class="toks" id="toks">${toks}</div>
+      ${playerControls()}
+      <div class="seg" role="group" aria-label="Repeticiones"><button class="${reps === 1 ? 'on' : ''}" data-act="trigReps" data-v="1">Una vez</button><button class="${reps !== 1 ? 'on' : ''}" data-act="trigReps" data-v="${ord}">${ord} veces seguidas</button></div>
+    </div>
+    <div class="card" style="gap:8px"><p class="eyebrow">Qué es</p><span style="font-size:15px">${esc(t.desc)}</span>
+      <p class="eyebrow" style="margin-top:6px">Para practicar</p><span style="font-size:15px">Hazlo ${ord} veces seguidas con el cubo armado: vuelve a quedar armado. Repítelo hasta que te salga sin pensar y cada vez más fluido.</span></div>
+    ${uses.length ? `<div class="row"><p class="eyebrow">Aparece en</p><span class="sub num">${uses.length} algoritmos</span></div>
+      <div class="thumbs">${uses.slice(0, 18).map(c => `<button class="thumb" data-act="openCase" data-v="${c.id}">${L.caseSVG(c, 92)}<span>${esc(shortName(c))}</span></button>`).join('')}</div>
+      ${uses.length > 18 ? `<span class="muted small center">y ${uses.length - 18} más</span>` : ''}` : ''}
+  </div>${tabbar()}`;
+}
+
+// ---------- F2L intuitivo
+const F2L_LESSONS = [
+  { title: 'La idea del F2L', alg: "R U R'", text: ['En vez de armar la segunda capa pieza por pieza, juntas cada esquina blanca con su arista y las metes de una vez en su ranura.', 'Hay 4 ranuras, una entre cada par de centros de los costados. Aquí ves la de adelante a la derecha (verde con naranjo): el par ya está formado arriba y R U R′ lo baja a su lugar.'] },
+  { title: 'Inserción básica', alg: "U R U' R'", text: ['Cuando la esquina y la arista están arriba, separadas y con sus colores mirando como en la animación, U R U′ R′ las junta y las mete en un solo movimiento.', 'Fíjate en la idea: R sube la ranura, U lleva la arista hasta la esquina y R′ baja el par ya armado.', 'Para la ranura del frente el espejo es U′ F′ U F.'] },
+  { title: 'Primero júntalas', alg: "U' R U R' U2 R U' R'", text: ['Si las piezas están arriba pero no calzan, primero arma el par y después mételo.', 'El truco es usar la ranura vacía: la subes (R), giras arriba para que la arista quede junto a la esquina y la vuelves a bajar (R′). Así nunca rompes lo que ya armaste.', 'Después el par queda listo para una inserción normal.'] },
+  { title: 'Blanco hacia arriba', alg: "R U2 R' U' R U R'", text: ['Si el blanco de la esquina mira hacia arriba no se puede meter directo.', 'Pon la esquina justo sobre su ranura y haz R U2 R′: la esquina gira y el blanco queda de lado, con la arista al lado listo para juntarse.'] },
+  { title: 'Piezas atrapadas', alg: "R U R' U' R U R'", text: ['A veces la esquina o la arista quedó dentro de una ranura, mal puesta o en la ranura equivocada.', 'Sácala hacia arriba con un R U R′ (o el que corresponda a esa ranura) sin preocuparte de nada más, y después resuélvela como un caso normal.'] },
+  { title: 'Las otras ranuras', alg: null, text: ['Todo lo anterior funciona igual en las 4 ranuras. Para la de adelante a la izquierda se usa L en vez de R (por ejemplo U′ L′ U L).', 'Al principio lo más fácil es girar el cubo completo (y) para dejar la ranura que vas a resolver adelante a la derecha. Con el tiempo aprenderás a resolverlas sin girar.'] },
+  { title: 'Mirar hacia adelante', alg: null, text: ['Mientras resuelves un par, busca con la vista dónde están las piezas del siguiente. A esto se le llama "lookahead".', 'Es mejor ir lento y sin pausas que rápido y detenerse a buscar. Practica armadas completas a propósito lento, sin parar nunca los dedos.'] },
+];
+function viewF2LIntro() {
+  const seen = db.lessons || {};
+  return `<div class="screen">
+    ${navbar(ui.tab === 'aprender' ? 'Aprender' : 'Volver', `${F2L_LESSONS.filter((_, i) => seen[i]).length} de ${F2L_LESSONS.length} vistas`)}
+    <h1>F2L intuitivo</h1>
+    <p class="muted" style="font-size:15px">Antes de memorizar los 41 casos, entiende cómo funciona el F2L. Con estas ideas puedes resolver cualquier par pensando, y los algoritmos después se aprenden solos.</p>
+    <div class="list">${F2L_LESSONS.map((l, i) => `<button class="li" data-act="openLesson" data-v="${i}"><span class="badge" style="background:${seen[i] ? 'var(--green)' : 'var(--card2)'};color:${seen[i] ? '#000' : 'var(--muted)'}">${i + 1}</span><span class="grow" style="font-weight:600">${esc(l.title)}</span><span class="chev">${ic('chev', 18)}</span></button>`).join('')}</div>
+    <button class="btn tint" data-act="openSet" data-v="f2l">Ver los 41 casos de F2L</button>
+  </div>${tabbar()}`;
+}
+function viewLesson() {
+  const i = ui.lesson, l = F2L_LESSONS[i], last = i === F2L_LESSONS.length - 1;
+  return `<div class="screen" style="gap:14px">
+    ${navbar('F2L intuitivo', `${i + 1} de ${F2L_LESSONS.length}`)}
+    <div class="col"><p class="eyebrow">Lección ${i + 1}</p><h1>${esc(l.title)}</h1></div>
+    ${l.alg ? `<div class="card" style="gap:12px;padding-top:6px">
+      <div class="cubebox" id="cubeMount"><span class="cube-hint">Lo gris no importa</span></div>
+      <div class="toks" id="toks">${groupedTokHTML(l.alg)}</div>
+      ${playerControls()}</div>` : ''}
+    <div class="card" style="gap:10px">${l.text.map(p => `<span style="font-size:15px">${esc(p)}</span>`).join('')}</div>
+    ${last ? `<button class="btn primary" data-act="openSet" data-v="f2l">Ver los 41 casos de F2L</button>` : `<button class="btn primary" data-act="nextLesson">Siguiente lección</button>`}
+  </div>${tabbar()}`;
+}
+
+// ---------- práctica de memoria (OLL / PLL)
+function startFlash(set, ids) {
+  let list = ids ? ids.slice() : casesOf(set).map(c => c.id);
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  const n = ui.flashN === 'todos' || ids ? list.length : Math.min(list.length, +ui.flashN || 10);
+  ui.fl = { set, ids: list.slice(0, n), i: 0, ok: 0, fails: [], revealed: false, done: false };
+  prepFlash();
+}
+function prepFlash() { const f = ui.fl; f.k = ui.flashRot === false ? 0 : Math.floor(Math.random() * 4); f.revealed = false; }
+function flashState() {
+  const f = ui.fl, c = caseById[f.ids[f.i]], st = L.caseSetup(c).state;
+  return f.k ? L.applyAlg(st, ['', 'U', 'U2', "U'"][f.k]) : st;
+}
+function viewFlash() {
+  const f = ui.fl;
+  if (!f) {
+    const set = ui.flashSet || 'oll2', n = ui.flashN || 10;
+    const last = (db.flash || []).filter(x => x.set === set).slice(-1)[0];
     return `<div class="screen">
       ${navbar('Volver')}
-      <p class="eyebrow">Resultado</p><h1 class="num">${t.ok} de ${t.ids.length}</h1>
-      <div class="bar"><i style="width:${t.ok / t.ids.length * 100}%"></i></div>
-      ${fails.length ? `<div class="card"><p class="eyebrow">Para repasar</p><div class="thumbs">${fails.map(c => `<button class="thumb" data-act="openCase" data-v="${c.id}">${L.caseSVG(c, 92)}<span>${esc(c.name.replace(/^OLL /, ''))}</span></button>`).join('')}</div><span class="muted small">Volverán a aparecer en tu repaso de hoy.</span></div>`
-        : `<div class="banner">${ic('check', 22, 2.2)}<span>¡Todos bien! Los casos acertados se repasan cada vez más espaciados.</span></div>`}
-      <button class="btn primary" data-act="trAgain">Otra ronda</button>
+      <h1>Practicar de memoria</h1>
+      <p class="muted" style="font-size:15px">Verás solo el dibujo de un caso. Haz el algoritmo de memoria en tu cubo y después compruébalo.</p>
+      <div class="card"><p class="eyebrow">Casos</p>
+        <div class="seg" role="group" aria-label="Casos">${FLASH_SETS.map(s => `<button class="${set === s ? 'on' : ''}" data-act="flashCfg" data-k="set" data-v="${s}">${{ oll2: 'OLL 2 pasos', pll2: 'PLL 2 pasos', oll: 'OLL', pll: 'PLL' }[s]}</button>`).join('')}</div>
+        <p class="eyebrow">Cuántos</p>
+        <div class="seg" role="group" aria-label="Cantidad">${[[10, '10'], [20, '20'], ['todos', `Todos (${casesOf(set).length})`]].map(([v, l]) => `<button class="${String(n) === String(v) ? 'on' : ''}" data-act="flashCfg" data-k="n" data-v="${v}">${l}</button>`).join('')}</div>
+        <label class="row" style="min-height:44px"><span class="col"><span>Girar el dibujo al azar</span><span class="sub">Para reconocer el caso desde cualquier lado</span></span><input type="checkbox" class="switch" data-ch="flashRot" ${ui.flashRot === false ? '' : 'checked'} aria-label="Girar el dibujo al azar"></label>
+      </div>
+      ${last ? `<p class="muted small center">Última vez: ${last.ok} de ${last.total}</p>` : ''}
+      <button class="btn primary big" data-act="flashStart">Empezar</button>
+    </div>${tabbar()}`;
+  }
+  if (f.done) {
+    const fails = f.fails.map(id => caseById[id]);
+    return `<div class="screen">
+      ${navbar('Volver')}
+      <p class="eyebrow">Resultado · ${esc(SETS[f.set].title)}</p><h1 class="num">${f.ok} de ${f.ids.length}</h1>
+      <div class="bar"><i style="width:${f.ok / f.ids.length * 100}%"></i></div>
+      ${fails.length ? `<div class="card"><p class="eyebrow">No los recordaste</p><div class="thumbs">${fails.map(c => `<button class="thumb" data-act="openCase" data-v="${c.id}">${L.caseSVG(c, 92)}<span>${esc(shortName(c))}</span></button>`).join('')}</div><span class="muted small">Toca uno para ver su ficha.</span></div>
+        <button class="btn primary" data-act="flashFails">Practicar solo esos (${fails.length})</button>`
+      : `<div class="banner">${ic('check', 22, 2.2)}<span>¡Los recordaste todos!</span></div>`}
+      <button class="btn" data-act="flashAgain">Otra ronda</button>
     </div>`;
   }
-  const c = caseById[t.ids[t.i]];
-  const head = `${navbar('Salir', `${t.i + 1} de ${t.ids.length}`)}<div class="bar"><i style="width:${t.i / t.ids.length * 100}%"></i></div>`;
-  if (t.phase === 'setup') {
-    return `<div class="screen" style="gap:14px">${head}
-      <p class="eyebrow">${SETS[c.set].title}</p><h1>Prepara el caso</h1>
-      <div class="card" style="gap:10px"><span class="muted small">Parte con el cubo armado: amarillo arriba y verde al frente. Luego haz:</span>
-        <div class="toks" style="justify-content:flex-start">${tokHTML(t.setup.moves)}</div></div>
-      ${t.showCase ? `<div class="card" style="padding-top:6px"><div class="cubebox sm" id="cubeMount"></div></div>` : `<button class="btn" data-act="trShow">${ic('cube', 20)}Ver cómo debe quedar</button>`}
-      <button class="btn primary big" data-act="trGo">Listo, empezar</button>
-      <span class="muted small center">Al empezar corre el tiempo. Reconoce el caso y resuélvelo.</span>
-    </div>`;
+  const c = caseById[f.ids[f.i]], su = L.caseSetup(c), isPll = c.set === 'pll' || c.set === 'pll2';
+  const svg = L.topSVG(flashState(), L.caseMask(c), 260, isPll);
+  const head = `${navbar('Salir', `${f.i + 1} de ${f.ids.length} · ${f.ok} bien`)}<div class="bar"><i style="width:${f.i / f.ids.length * 100}%"></i></div>`;
+  let reveal = '';
+  if (f.revealed) {
+    const preU = f.k ? L.invertAlg(['', 'U', 'U2', "U'"][f.k]) : '';
+    const pre = L.simplify([preU, su.pre].filter(Boolean).join(' '));
+    reveal = `<div class="card" style="gap:10px">
+      <div class="row"><h2>${esc(c.name)}</h2><button class="btn ghost" style="min-height:36px;font-size:15px" data-act="openCase" data-v="${c.id}">Ficha</button></div>
+      <div class="toks">${pre ? tokHTML(pre, 'auf') : ''}${groupedTokHTML(c.alg)}${su.post ? tokHTML(su.post, 'auf') : ''}</div>
+      ${pre ? `<span class="muted xs center">En gris: el giro de U para dejar el caso como en el algoritmo.</span>` : ''}</div>
+      <div class="grid2"><button class="btn" style="color:var(--red);min-height:56px" data-act="flashGrade" data-v="0">${ic('x', 20)}No lo recordé</button>
+        <button class="btn primary" data-act="flashGrade" data-v="1">${ic('check', 20, 2.2)}Lo recordé</button></div>`;
   }
-  if (t.phase === 'run') {
-    return `<button class="timer-full" data-act="trStop" aria-label="Detener"><b class="timer-big" data-since="${t.t0}">0,00</b><span class="muted small">Toca la pantalla al terminar</span></button>`;
-  }
-  // grade
-  const su = L.caseSetup(c);
-  const full = [t.setup.pre, su.full].filter(Boolean).join(' ');
   return `<div class="screen" style="gap:14px">${head}
-    <div class="row" style="align-items:flex-end"><div class="col"><p class="eyebrow">${esc(c.group)}</p><h1>${esc(c.name)}</h1></div><b class="num" style="font-size:28px;font-weight:300">${L.fmtTime(t.ms)}</b></div>
-    <div class="card" style="gap:10px;padding-top:6px">
-      <div class="cubebox sm" id="cubeMount"></div>
-      <div class="toks" id="toks">${tokHTML(L.simplify(full))}</div>
-      <button class="btn" data-act="trPlay">${ic('play', 16)}Ver el algoritmo en 3D</button>
-    </div>
-    <div class="grid2"><button class="btn" style="color:var(--red);min-height:56px" data-act="trGrade" data-v="0">${ic('x', 20)}Me equivoqué</button>
-      <button class="btn primary" data-act="trGrade" data-v="1">${ic('check', 20, 2.2)}Me salió</button></div>
+    <p class="eyebrow">${esc(SETS[f.set].title)}</p>
+    <div class="card" style="align-items:center;padding:22px 12px">${svg}<span class="muted xs">Vista desde arriba · el lado de abajo del dibujo es tu frente</span></div>
+    ${f.revealed ? reveal : `<span class="muted small center">Hazlo de memoria en tu cubo. Cuando termines, compruébalo.</span><button class="btn primary big" data-act="flashReveal">Ver el algoritmo</button>`}
   </div>`;
 }
 
@@ -292,19 +377,18 @@ function saveCross() {
   x.saved = true; save();
 }
 
+
 // ---------- montaje del cubo según la pantalla
 function setupCubeFor() {
   const cube = getCube();
-  if (ui.sub === 'case') {
+  const d = demoOf();
+  if (d) {
     cube.setBaseView(-28, -36);
+    if (ui.demoKey !== d.key) { ui.demoKey = d.key; ui.pi = 0; ui.playing = false; }
     playerJump(ui.pi || 0);
   } else if (ui.sub === 'cross' && ui.cx && ui.cx.sols) {
     cube.setBaseView(30, -36);
     if (!ui.cx.cubeReady) { cube.setState(ui.cx.st, 'cross'); ui.cx.cubeReady = true; }
-  } else if (ui.sub === 'train' && ui.tr) {
-    cube.setBaseView(-28, -36);
-    const c = caseById[ui.tr.ids[ui.tr.i]];
-    if (!ui.tr.cubeReady) { cube.setState(ui.tr.setup.state, L.caseMask(c)); ui.tr.cubeReady = true; }
   } else {
     if (cube.rx0 !== -28) cube.setBaseView(-28, -36);
     if (cube.mask) cube.setState(cube.state, null);
@@ -322,51 +406,36 @@ setInterval(() => {
 }, 50);
 
 const actions2 = {
-  openSet: el => { ui.set = el.dataset.v; ui.setFilter = 'todos'; go('set'); },
-  setFilter: el => { ui.setFilter = el.dataset.v; render(); },
-  openCase: el => { ui.caseId = el.dataset.v; ui.pi = 0; ui.playing = false; go('case'); },
-  setStatus: el => {
-    const id = ui.caseId, v = el.dataset.v;
-    const r = db.cases[id] || (db.cases[id] = { st: 'por aprender', box: 0, due: 0, n: 0, ok: 0 });
-    r.st = v;
-    if (v === 'aprendiendo' && !r.n) { r.box = 0; r.due = 0; }
-    if (v === 'dominado') { r.box = Math.max(r.box, 4); r.due = Date.now() + L.BOX_DAYS[r.box] * 86400000; }
-    if (v === 'por aprender') { r.box = 0; r.due = 0; }
-    save(); render();
+  openSet: el => { ui.set = el.dataset.v; remember('set', ui.set, SETS[ui.set].title); go('set'); },
+  openCase: el => { ui.caseId = el.dataset.v; const c = caseById[ui.caseId]; remember('case', c.id, c.name); go('case'); },
+  openTrigger: el => { ui.trigId = el.dataset.v; ui.trigReps = 1; go('trigger'); },
+  trigReps: el => { ui.trigReps = +el.dataset.v; render(); },
+  openLesson: el => { ui.lesson = +el.dataset.v; db.lessons = db.lessons || {}; db.lessons[ui.lesson] = true; remember('lesson', ui.lesson, F2L_LESSONS[ui.lesson].title); go('lesson'); },
+  nextLesson: () => {
+    nav(() => { ui.lesson++; db.lessons = db.lessons || {}; db.lessons[ui.lesson] = true; remember('lesson', ui.lesson, F2L_LESSONS[ui.lesson].title); window.scrollTo(0, 0); }, 'push');
   },
   pFirst: () => playerJump(0),
   pLast: () => playerJump(playerSeq().length),
   pPrev: () => playerJump((ui.pi || 0) - 1),
   pNext: () => playerStep(),
   pPlay: () => playerPlay(),
-  practiceSet: () => { const p = practicePool(ui.set); if (!p.length) return; startTraining(p.slice(0, 12).map(c => c.id)); go('train'); },
-  practiceCase: () => {
-    const r = db.cases[ui.caseId];
-    if (!r || r.st === 'por aprender') { db.cases[ui.caseId] = Object.assign(r || { box: 0, due: 0, n: 0, ok: 0 }, { st: 'aprendiendo' }); save(); }
-    startTraining([ui.caseId], 3); go('train');
+  flashSet: el => { ui.flashSet = el.dataset.v; ui.fl = null; go('flash'); },
+  flashCfg: el => { const k = el.dataset.k, v = el.dataset.v; if (k === 'set') ui.flashSet = v; else ui.flashN = v === 'todos' ? 'todos' : +v; render(); },
+  flashStart: () => { startFlash(ui.flashSet || 'oll2'); render(); window.scrollTo(0, 0); },
+  flashReveal: () => { ui.fl.revealed = true; render(); },
+  flashGrade: el => {
+    const f = ui.fl, ok = el.dataset.v === '1';
+    if (ok) f.ok++; else f.fails.push(f.ids[f.i]);
+    f.i++;
+    if (f.i >= f.ids.length) {
+      f.done = true;
+      db.flash = (db.flash || []).concat({ at: Date.now(), set: f.set, ok: f.ok, total: f.ids.length }).slice(-200);
+      save();
+    } else prepFlash();
+    render(); window.scrollTo(0, 0);
   },
-  review: () => { const p = allDue(); if (!p.length) { toast('No tienes repasos pendientes'); return; } startTraining(p.slice(0, 15).map(c => c.id)); go('train'); },
-  trShow: () => { ui.tr.showCase = true; ui.tr.cubeReady = false; render(); },
-  trGo: () => { const t = ui.tr; t.phase = 'run'; t.t0 = performance.now(); render(); },
-  trStop: () => { const t = ui.tr; t.ms = Math.round(performance.now() - t.t0); t.phase = 'grade'; t.cubeReady = false; suppressClickUntil = Date.now() + 350; render(); },
-  trPlay: async () => {
-    const t = ui.tr, c = caseById[t.ids[t.i]], cube = getCube();
-    const full = L.simplify([t.setup.pre, L.caseSetup(c).full].filter(Boolean).join(' '));
-    cube.setState(t.setup.state, L.caseMask(c)); cube.resetView(true);
-    await new Promise(r => setTimeout(r, 350));
-    cube.play(full, i => document.querySelectorAll('#toks .tok').forEach(el => { const k = +el.dataset.tok; el.classList.toggle('done', k < i); el.classList.toggle('cur', k === i); }));
-  },
-  trGrade: el => {
-    const t = ui.tr, id = t.ids[t.i], ok = el.dataset.v === '1';
-    const r = L.srUpdate(db.cases[id], ok);
-    if (ok && t.ms && (!r.best || t.ms < r.best)) r.best = t.ms;
-    db.cases[id] = r; save();
-    if (ok) t.ok++; else t.fails.push(id);
-    t.i++;
-    if (t.i >= t.ids.length) { t.phase = 'done'; render(); return; }
-    prepTrain(); render();
-  },
-  trAgain: () => { const ids = [...new Set(ui.tr.ids)]; startTraining(ids, ids.length === 1 ? 3 : 1); render(); },
+  flashAgain: () => { startFlash(ui.fl.set); render(); window.scrollTo(0, 0); },
+  flashFails: () => { startFlash(ui.fl.set, ui.fl.fails); render(); window.scrollTo(0, 0); },
   goCross: () => { ui.cx = null; go('cross'); },
   cxLvl: el => { ui.cxLvl = el.dataset.v; newCross(); render(); },
   cxNew: () => { newCross(); render(); },
