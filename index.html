@@ -165,6 +165,13 @@ p{margin:0}
 button.timer-full{border:0;width:100%;color:var(--text);font:inherit;cursor:pointer}
 .timer-full.insp .timer-big{color:var(--gold)}
 
+.thumb.sel{box-shadow:inset 0 0 0 2.5px var(--accent);background:rgba(10,132,255,.16)}
+.thumb.off{opacity:.4}
+.thumb.off svg{filter:grayscale(.7)}
+.thumb .selmark{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:999px;background:var(--accent);color:#000;display:flex;align-items:center;justify-content:center}
+.sticky-start{position:sticky;bottom:calc(var(--sab) + 76px);z-index:5;padding-top:8px}
+.sticky-start .btn{width:100%;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+
 /* respuesta al tocar (estilo iOS) */
 .thumb{transition:transform .45s cubic-bezier(.34,1.56,.64,1),filter .3s ease}
 .thumb.pressed{transform:scale(.95);filter:brightness(.8);transition:transform .08s ease-out,filter .08s}
@@ -1293,11 +1300,17 @@ function viewLesson() {
 }
 
 // ---------- práctica de memoria (OLL / PLL)
+function flashSelected(set) {
+  db.flashSel = db.flashSel || {};
+  const all = casesOf(set).map(c => c.id);
+  const sel = Array.isArray(db.flashSel[set]) ? db.flashSel[set].filter(id => caseById[id]) : all;
+  return sel;
+}
+function setFlashSel(set, ids) { db.flashSel = db.flashSel || {}; db.flashSel[set] = ids; save(); }
 function startFlash(set, ids) {
-  let list = ids ? ids.slice() : casesOf(set).map(c => c.id);
+  let list = (ids || flashSelected(set)).slice();
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  const n = ui.flashN === 'todos' || ids ? list.length : Math.min(list.length, +ui.flashN || 10);
-  ui.fl = { set, ids: list.slice(0, n), i: 0, ok: 0, fails: [], revealed: false, done: false };
+  ui.fl = { set, ids: list, i: 0, ok: 0, fails: [], revealed: false, done: false };
   prepFlash();
 }
 function prepFlash() { const f = ui.fl; f.k = ui.flashRot === false ? 0 : Math.floor(Math.random() * 4); f.revealed = false; }
@@ -1308,20 +1321,25 @@ function flashState() {
 function viewFlash() {
   const f = ui.fl;
   if (!f) {
-    const set = ui.flashSet || 'oll2', n = ui.flashN || 10;
+    const set = ui.flashSet || 'oll2', list = casesOf(set), sel = new Set(flashSelected(set));
+    const allOn = sel.size === list.length;
     const last = (db.flash || []).filter(x => x.set === set).slice(-1)[0];
+    const groups = [];
+    for (const c of list) { let g = groups.find(x => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push(c); }
     return `<div class="screen">
       ${navbar('Volver')}
       <h1>Practicar de memoria</h1>
-      <p class="muted" style="font-size:15px">Verás solo el dibujo de un caso. Haz el algoritmo de memoria en tu cubo y después compruébalo.</p>
-      <div class="card"><p class="eyebrow">Casos</p>
-        <div class="seg" role="group" aria-label="Casos">${FLASH_SETS.map(s => `<button class="${set === s ? 'on' : ''}" data-act="flashCfg" data-k="set" data-v="${s}">${{ oll2: 'OLL 2 pasos', pll2: 'PLL 2 pasos', oll: 'OLL', pll: 'PLL' }[s]}</button>`).join('')}</div>
-        <p class="eyebrow">Cuántos</p>
-        <div class="seg" role="group" aria-label="Cantidad">${[[10, '10'], [20, '20'], ['todos', `Todos (${casesOf(set).length})`]].map(([v, l]) => `<button class="${String(n) === String(v) ? 'on' : ''}" data-act="flashCfg" data-k="n" data-v="${v}">${l}</button>`).join('')}</div>
-        <label class="row" style="min-height:44px"><span class="col"><span>Girar el dibujo al azar</span><span class="sub">Para reconocer el caso desde cualquier lado</span></span><input type="checkbox" class="switch" data-ch="flashRot" ${ui.flashRot === false ? '' : 'checked'} aria-label="Girar el dibujo al azar"></label>
+      <p class="muted" style="font-size:15px">Elige los casos que quieres practicar. Verás solo el dibujo de cada uno, haces el algoritmo de memoria en tu cubo y después lo compruebas.</p>
+      <div class="seg" role="group" aria-label="Casos">${FLASH_SETS.map(s2 => `<button class="${set === s2 ? 'on' : ''}" data-act="flashCfg" data-k="set" data-v="${s2}">${{ oll2: 'OLL 2 pasos', pll2: 'PLL 2 pasos', oll: 'OLL', pll: 'PLL' }[s2]}</button>`).join('')}</div>
+      <div class="list">
+        <label class="li"><span class="grow" style="gap:2px"><span style="font-weight:600">Incluir todos</span><span class="sub">${list.length} casos de ${esc(SETS[set].title)}</span></span><input type="checkbox" class="switch" data-ch="flashAll" ${allOn ? 'checked' : ''} aria-label="Incluir todos los casos"></label>
+        <label class="li"><span class="grow" style="gap:2px"><span>Girar el dibujo al azar</span><span class="sub">Para reconocer el caso desde cualquier lado</span></span><input type="checkbox" class="switch" data-ch="flashRot" ${ui.flashRot === false ? '' : 'checked'} aria-label="Girar el dibujo al azar"></label>
       </div>
-      ${last ? `<p class="muted small center">Última vez: ${last.ok} de ${last.total}</p>` : ''}
-      <button class="btn primary big" data-act="flashStart">Empezar</button>
+      <p class="muted small" style="margin-top:-6px">Toca un caso para sacarlo o agregarlo. Los marcados en azul entran en la práctica.</p>
+      ${groups.map(g => { const gOn = g.items.every(c => sel.has(c.id)); return `<div class="row"><p class="eyebrow">${esc(g.name)}</p><button class="btn ghost" style="min-height:32px;font-size:14px" data-act="flashGroup" data-v="${esc(g.name)}">${gOn ? 'Quitar grupo' : 'Marcar grupo'}</button></div>
+        <div class="thumbs">${g.items.map(c => `<button class="thumb ${sel.has(c.id) ? 'sel' : 'off'}" data-act="flashToggle" data-v="${c.id}" aria-pressed="${sel.has(c.id)}" aria-label="${esc(c.name)}">${sel.has(c.id) ? `<span class="selmark">${ic('check', 14, 3)}</span>` : ''}${L.caseSVG(c, 92)}<span>${esc(shortName(c))}</span></button>`).join('')}</div>`; }).join('')}
+      ${last ? `<p class="muted small center">Última vez en ${esc(SETS[set].title)}: ${last.ok} de ${last.total}</p>` : ''}
+      <div class="sticky-start"><button class="btn primary big" data-act="flashStart" ${sel.size ? '' : 'disabled'}>${sel.size ? `Empezar · ${sel.size} ${sel.size === 1 ? 'caso' : 'casos'}` : 'Elige al menos un caso'}</button></div>
     </div>${tabbar()}`;
   }
   if (f.done) {
@@ -1476,7 +1494,18 @@ const actions2 = {
   pNext: () => playerStep(),
   pPlay: () => playerPlay(),
   flashSet: el => { ui.flashSet = el.dataset.v; ui.fl = null; go('flash'); },
-  flashCfg: el => { const k = el.dataset.k, v = el.dataset.v; if (k === 'set') ui.flashSet = v; else ui.flashN = v === 'todos' ? 'todos' : +v; render(); },
+  flashCfg: el => { ui.flashSet = el.dataset.v; render(); },
+  flashToggle: el => {
+    const set = ui.flashSet, id = el.dataset.v, sel = flashSelected(set);
+    setFlashSel(set, sel.includes(id) ? sel.filter(x => x !== id) : casesOf(set).map(c => c.id).filter(x => x === id || sel.includes(x)));
+    render();
+  },
+  flashGroup: el => {
+    const set = ui.flashSet, g = el.dataset.v, ids = casesOf(set).filter(c => c.group === g).map(c => c.id), sel = flashSelected(set);
+    const allIn = ids.every(id => sel.includes(id));
+    setFlashSel(set, casesOf(set).map(c => c.id).filter(x => allIn ? sel.includes(x) && !ids.includes(x) : sel.includes(x) || ids.includes(x)));
+    render();
+  },
   flashStart: () => { startFlash(ui.flashSet || 'oll2'); render(); window.scrollTo(0, 0); },
   flashReveal: () => { ui.fl.revealed = true; render(); },
   flashGrade: el => {
@@ -1511,7 +1540,7 @@ const actions2 = {
 
 // CFOP Trainer — interfaz
 const L = Logic;
-const VERSION = '3.0';
+const VERSION = '3.1';
 const STORE = 'cfop.v1';
 
 // ---------- datos
@@ -1537,6 +1566,7 @@ function normalize(d) {
     cases: d.cases && typeof d.cases === 'object' ? d.cases : {},
     lessons: d.lessons && typeof d.lessons === 'object' ? d.lessons : {},
     flash: Array.isArray(d.flash) ? d.flash : [],
+    flashSel: d.flashSel && typeof d.flashSel === 'object' ? d.flashSel : {},
     last: d.last && typeof d.last === 'object' ? d.last : null,
     cross: Array.isArray(d.cross) ? d.cross.filter(x => x && typeof x.ms === 'number') : [],
     settings: Object.assign(base.settings, d.settings || {}),
@@ -2224,6 +2254,7 @@ document.addEventListener('change', e => {
   const el = e.target.closest('[data-ch]'); if (!el) return;
   if (el.dataset.ch === 'insp') { db.settings.inspection = el.checked; save(); }
   if (el.dataset.ch === 'flashRot') { ui.flashRot = el.checked; }
+  if (el.dataset.ch === 'flashAll') { setFlashSel(ui.flashSet, el.checked ? casesOf(ui.flashSet).map(c => c.id) : []); render(); }
   if (el.dataset.ch === 'import') importFile(el);
 });
 document.addEventListener('pointerdown', e => {

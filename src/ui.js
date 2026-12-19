@@ -1,6 +1,6 @@
 // CFOP Trainer — interfaz
 const L = Logic;
-const VERSION = '3.0';
+const VERSION = '3.1';
 const STORE = 'cfop.v1';
 
 // ---------- datos
@@ -26,6 +26,7 @@ function normalize(d) {
     cases: d.cases && typeof d.cases === 'object' ? d.cases : {},
     lessons: d.lessons && typeof d.lessons === 'object' ? d.lessons : {},
     flash: Array.isArray(d.flash) ? d.flash : [],
+    flashSel: d.flashSel && typeof d.flashSel === 'object' ? d.flashSel : {},
     last: d.last && typeof d.last === 'object' ? d.last : null,
     cross: Array.isArray(d.cross) ? d.cross.filter(x => x && typeof x.ms === 'number') : [],
     settings: Object.assign(base.settings, d.settings || {}),
@@ -713,6 +714,7 @@ document.addEventListener('change', e => {
   const el = e.target.closest('[data-ch]'); if (!el) return;
   if (el.dataset.ch === 'insp') { db.settings.inspection = el.checked; save(); }
   if (el.dataset.ch === 'flashRot') { ui.flashRot = el.checked; }
+  if (el.dataset.ch === 'flashAll') { setFlashSel(ui.flashSet, el.checked ? casesOf(ui.flashSet).map(c => c.id) : []); render(); }
   if (el.dataset.ch === 'import') importFile(el);
 });
 document.addEventListener('pointerdown', e => {
