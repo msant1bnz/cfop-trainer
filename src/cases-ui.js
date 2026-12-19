@@ -151,7 +151,8 @@ function viewCase() {
   const toks = (su.pre ? tokHTML(su.pre, 'auf', 0) : '') + groupedTokHTML(c.alg, pre) + (su.post ? tokHTML(su.post, 'auf', pre + n) : '');
   const isLL = c.set !== 'f2l';
   return `<div class="screen" style="gap:14px">
-    ${navbar(SETS[c.set].title, casePos(c))}
+    ${navbar(SETS[c.set].title)}
+    ${caseStepper(c)}
     <div class="row" style="align-items:flex-end"><div class="col"><p class="eyebrow">${esc(c.group)}</p><h1>${esc(c.name)}</h1></div>${isLL ? `<div style="flex:none">${L.caseSVG(c, 76)}</div>` : ''}</div>
     <div class="card" style="gap:12px;padding-top:6px">
       <div class="cubebox" id="cubeMount"><span class="cube-hint">Arrastra para girar · ⏮ vuelve al inicio</span></div>
@@ -166,6 +167,32 @@ function viewCase() {
   </div>${tabbar()}`;
 }
 function casePos(c) { const l = casesOf(c.set); return `${l.indexOf(c) + 1} de ${l.length}`; }
+function caseNeighbor(c, d) { const l = casesOf(c.set), i = l.indexOf(c) + d; return i >= 0 && i < l.length ? l[i] : null; }
+function caseStepper(c) {
+  const p = caseNeighbor(c, -1), n = caseNeighbor(c, 1);
+  return `<div class="row" style="gap:8px;margin-top:-6px">
+    <button class="btn sm" style="flex:1;justify-content:flex-start" data-act="caseStep" data-v="-1" ${p ? '' : 'disabled'} aria-label="Caso anterior">${ic('back', 18)}<span style="overflow:hidden;text-overflow:ellipsis">${p ? esc(shortName(p)) : 'Inicio'}</span></button>
+    <span class="muted small num" style="flex:none">${casePos(c)}</span>
+    <button class="btn sm" style="flex:1;justify-content:flex-end" data-act="caseStep" data-v="1" ${n ? '' : 'disabled'} aria-label="Caso siguiente"><span style="overflow:hidden;text-overflow:ellipsis">${n ? esc(shortName(n)) : 'Final'}</span>${ic('chev', 18)}</button>
+  </div>`;
+}
+function stepCase(d) {
+  const c = caseById[ui.caseId], nb = caseNeighbor(c, d); if (!nb) return;
+  nav(() => { ui.caseId = nb.id; ui.demoKey = null; ui.playing = false; remember('case', nb.id, nb.name); window.scrollTo(0, 0); }, d > 0 ? 'push' : 'pop');
+}
+// deslizar a la izquierda o derecha en la ficha (fuera del cubo) cambia de caso
+(() => {
+  let sx = 0, sy = 0, st = 0, on = false;
+  document.addEventListener('touchstart', e => {
+    on = ui.sub === 'case' && !(e.target.closest && e.target.closest('.cube-vp')) && e.touches.length === 1;
+    if (on) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); }
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!on || ui.sub !== 'case') return; on = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && Date.now() - st < 700) stepCase(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
 
 // ---------- triggers
 function viewTriggers() {
@@ -425,6 +452,7 @@ const actions2 = {
   nextLesson: () => {
     nav(() => { ui.lesson++; db.lessons = db.lessons || {}; db.lessons[ui.lesson] = true; remember('lesson', ui.lesson, F2L_LESSONS[ui.lesson].title); window.scrollTo(0, 0); }, 'push');
   },
+  caseStep: el => stepCase(+el.dataset.v),
   pFirst: () => playerJump(0),
   pLast: () => playerJump(playerSeq().length),
   pPrev: () => playerJump((ui.pi || 0) - 1),
