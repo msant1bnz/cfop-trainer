@@ -1,6 +1,6 @@
 // CFOP Trainer — interfaz
 const L = Logic;
-const VERSION = '3.2';
+const VERSION = '3.3';
 const STORE = 'cfop.v1';
 
 // ---------- datos
@@ -210,15 +210,17 @@ function nextStep() {
 }
 function viewHome() {
   const nx = nextStep();
-  return `<div class="screen">
+  return `<div class="screen wide">
     <p class="eyebrow">CFOP Trainer</p>
     <h1>Aprender</h1>
+    <div class="split"><div class="col-a">
     <div class="card"><p class="eyebrow">Continuar</p>
       <div class="col"><h2>${esc(nx.t)}</h2><span class="muted small">${esc(nx.s)}</span></div>
       <button class="btn primary" data-act="${nx.act}" data-v="${nx.v}">${esc(nx.b)}</button></div>
+    </div><div class="col-b">
     <p class="eyebrow">Tu ruta</p>
     <div class="list">${routeRows()}</div>
-  </div>${tabbar()}`;
+  </div></div></div>${tabbar()}`;
 }
 
 function viewNotation() {
@@ -230,9 +232,10 @@ function viewNotation() {
       const done = ['', "'", '2'].every(s => L.moveMastered(db.notation[m + s]));
       return `<button class="chip ${m === move ? 'on' : done ? 'done' : ''}" data-act="pickMove" data-v="${m}" aria-pressed="${m === move}">${m}</button>`;
     }).join('')}</div>`).join('');
-  return `<div class="screen">
+  return `<div class="screen wide">
     ${navbar(ui.tab === 'aprender' ? 'Aprender' : 'Volver')}
     <h1>Notación</h1>
+    <div class="split"><div class="col-a">
     <div class="card" style="gap:12px;padding-top:8px">
       <div class="cubebox" id="cubeMount"><span class="cube-hint">Arrastra para girar · ↻ vuelve a la vista original</span></div>
       <div class="row" style="align-items:flex-end"><div style="display:flex;align-items:baseline;gap:12px"><b class="bigmove alg">${pretty(full)}</b><span class="muted">${esc(name)}</span></div>
@@ -243,11 +246,12 @@ function viewNotation() {
         <button class="${suf === '2' ? 'on' : ''}" data-act="pickSuf" data-v="2">${move}2 doble</button></div>
       <p style="font-size:15px;color:#EBEBF5">${esc(desc)} <span class="muted">${esc(L.suffixText(suf))}</span></p>
     </div>
+    </div><div class="col-b">
     ${groups}
     <div class="card" style="gap:8px"><p class="eyebrow">Para recordar</p>
       <span style="font-size:15px">Cada letra es una cara: <b>R</b> derecha, <b>L</b> izquierda, <b>U</b> arriba, <b>D</b> abajo, <b>F</b> frente, <b>B</b> atrás. Sola es horario mirando esa cara de frente; con <b>′</b> es al revés y con <b>2</b> es media vuelta.</span></div>
     <button class="btn primary" data-act="go" data-v="quiz">Practicar notación</button>
-  </div>${tabbar()}`;
+  </div></div></div>${tabbar()}`;
 }
 
 function poolMoves(pool) {
@@ -358,20 +362,22 @@ function viewTrain() {
   const cs = crossStats();
   const row = (act, v, ab, col, name, sub, right = '') => `<button class="li" data-act="${act}" data-v="${v}"><span class="badge" style="background:${col}">${ab}</span><span class="grow" style="gap:2px"><span style="font-weight:600">${name}</span><span class="sub">${sub}</span></span><span class="sub num">${right}</span><span class="chev">${ic('chev', 18)}</span></button>`;
   const flashRow = set => { const last = (db.flash || []).filter(x => x.set === set).slice(-1)[0]; return row('flashSet', set, SETS[set].badge, SETS[set].col, SETS[set].title, `${casesOf(set).length} casos`, last ? `${last.ok}/${last.total}` : ''); };
-  return `<div class="screen">
+  return `<div class="screen wide">
     <p class="eyebrow">CFOP Trainer</p>
     <h1>Entrenar</h1>
+    <div class="split"><div class="col-a">
     <div class="list">${row('goCross', '', '+', '#fff', 'Cross', 'Mezcla real, inspección y solución más corta', cs ? L.fmtTime(cs.ms) : '')}</div>
     <p class="eyebrow">Practicar de memoria</p>
     <p class="muted small" style="margin-top:-8px">Ves el dibujo del caso, haces el algoritmo en tu cubo y compruebas.</p>
     <div class="list">${FLASH_SETS.map(flashRow).join('')}</div>
+    </div><div class="col-b">
     <p class="eyebrow">Más</p>
     <div class="list">
       ${row('go', 'triggers', '( )', '#64D2FF', 'Triggers', 'Repite cada uno hasta que salga solo')}
       ${row('go', 'quiz', 'Aa', '#8E8E93', 'Notación', `${masteredCount()} de 18 giros dominados`, lastQ ? `${lastQ.ok}/${lastQ.total}` : '')}
     </div>
     <button class="btn tint" data-act="tab" data-v="crono">${ic('timer', 20)}Ir al cronómetro</button>
-  </div>${tabbar()}`;
+  </div></div></div>${tabbar()}`;
 }
 
 function viewCrono() {
@@ -385,9 +391,10 @@ function viewCrono() {
     const isBest = best !== null && L.effTime(s) === best;
     return `<button class="li" data-act="solve" data-v="${s.id}" style="min-height:48px"><span class="num" style="font-weight:600;${isBest ? 'color:var(--gold)' : ''}">${L.fmtSolve(s)}</span><span class="grow"></span><span class="sub">${esc(relDate(s.at))}</span></button>`;
   }).join('');
-  return `<div class="screen" style="gap:14px">
+  return `<div class="screen wide" style="gap:14px">
     <p class="eyebrow">CFOP Trainer</p>
     <h1>Cronómetro</h1>
+    <div class="split"><div class="col-a">
     <div class="card" style="gap:8px">
       <div class="row"><p class="eyebrow">Mezcla</p><button class="btn ghost" style="min-height:36px;font-size:15px" data-act="newScr">${ic('shuffle', 18)}Otra</button></div>
       <span class="alg num scr">${pretty(ui.scr)}</span>
@@ -406,8 +413,9 @@ function viewCrono() {
       <div class="stat"><span>Prom. 5</span><b class="num">${a5 === null ? '—' : L.fmtTime(a5)}</b></div>
       <div class="stat"><span>Prom. 12</span><b class="num">${a12 === null ? '—' : L.fmtTime(a12)}</b></div>
     </div>
+    </div><div class="col-b">
     ${sv.length ? `<div class="row"><p class="eyebrow">Armadas</p><span class="sub num">${sv.length}</span></div><div class="list">${list}</div>` : `<p class="muted small center">Aquí aparecerán tus tiempos.</p>`}
-  </div>${tabbar()}`;
+  </div></div></div>${tabbar()}`;
 }
 
 function viewSettings() {

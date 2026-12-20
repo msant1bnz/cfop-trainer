@@ -150,21 +150,22 @@ function viewCase() {
   const pre = su.pre ? L.parseAlg(su.pre).length : 0, n = L.parseAlg(c.alg).length;
   const toks = (su.pre ? tokHTML(su.pre, 'auf', 0) : '') + groupedTokHTML(c.alg, pre) + (su.post ? tokHTML(su.post, 'auf', pre + n) : '');
   const isLL = c.set !== 'f2l';
-  return `<div class="screen" style="gap:14px">
+  return `<div class="screen wide" style="gap:14px">
     ${navbar(SETS[c.set].title)}
     ${caseStepper(c)}
     <div class="row" style="align-items:flex-end"><div class="col"><p class="eyebrow">${esc(c.group)}</p><h1>${esc(c.name)}</h1></div>${isLL ? `<div style="flex:none">${L.caseSVG(c, 76)}</div>` : ''}</div>
+    <div class="split"><div class="col-a">
     <div class="card" style="gap:12px;padding-top:6px">
       <div class="cubebox" id="cubeMount"><span class="cube-hint">Arrastra para girar · ⏮ vuelve al inicio</span></div>
       <div class="toks" id="toks">${toks}</div>
       ${su.pre || su.post ? `<span class="muted xs center">Sin paréntesis y en gris: giros de U para alinear.</span>` : ''}
       ${playerControls()}
       ${triggerChips(c.alg)}
-    </div>
+    </div></div><div class="col-b">
     <div class="card" style="gap:8px"><p class="eyebrow">Cómo reconocerlo</p><span style="font-size:15px">${esc(caseTip(c))}</span>
       ${c.alt ? `<p class="eyebrow" style="margin-top:6px">Alternativa</p><span class="alg">${prettyParens(c.alt)}</span>` : ''}</div>
     ${FLASH_SETS.includes(c.set) ? `<button class="btn tint" data-act="flashSet" data-v="${c.set}">${ic('target', 20)}Practicar ${esc(SETS[c.set].title)} de memoria</button>` : ''}
-  </div>${tabbar()}`;
+  </div></div></div>${tabbar()}`;
 }
 function casePos(c) { const l = casesOf(c.set); return `${l.indexOf(c) + 1} de ${l.length}`; }
 function caseNeighbor(c, d) { const l = casesOf(c.set), i = l.indexOf(c) + d; return i >= 0 && i < l.length ? l[i] : null; }
@@ -212,21 +213,22 @@ function viewTrigger() {
   const uses = usesOf(t.id);
   let toks = '', k = 0;
   for (let r = 0; r < reps; r++) { toks += `<span class="tgrp"><span class="par">(</span>${L.parseAlg(t.alg).map(m => `<span class="tok" data-tok="${k++}">${pretty(L.moveToString(m))}</span>`).join('')}<span class="par">)</span></span>`; }
-  return `<div class="screen" style="gap:14px">
+  return `<div class="screen wide" style="gap:14px">
     ${navbar('Triggers')}
     <div class="col"><p class="eyebrow">Trigger</p><h1>${esc(t.name)}</h1></div>
+    <div class="split"><div class="col-a">
     <div class="card" style="gap:12px;padding-top:6px">
       <div class="cubebox" id="cubeMount"><span class="cube-hint">Parte del cubo armado</span></div>
       <div class="toks" id="toks">${toks}</div>
       ${playerControls()}
       <div class="seg" role="group" aria-label="Repeticiones"><button class="${reps === 1 ? 'on' : ''}" data-act="trigReps" data-v="1">Una vez</button><button class="${reps !== 1 ? 'on' : ''}" data-act="trigReps" data-v="${ord}">${ord} veces seguidas</button></div>
-    </div>
+    </div></div><div class="col-b">
     <div class="card" style="gap:8px"><p class="eyebrow">Qué es</p><span style="font-size:15px">${esc(t.desc)}</span>
       <p class="eyebrow" style="margin-top:6px">Para practicar</p><span style="font-size:15px">Hazlo ${ord} veces seguidas con el cubo armado: vuelve a quedar armado. Repítelo hasta que te salga sin pensar y cada vez más fluido.</span></div>
     ${uses.length ? `<div class="row"><p class="eyebrow">Aparece en</p><span class="sub num">${uses.length} algoritmos</span></div>
       <div class="thumbs">${uses.slice(0, 18).map(c => `<button class="thumb" data-act="openCase" data-v="${c.id}">${L.caseSVG(c, 92)}<span>${esc(shortName(c))}</span></button>`).join('')}</div>
       ${uses.length > 18 ? `<span class="muted small center">y ${uses.length - 18} más</span>` : ''}` : ''}
-  </div>${tabbar()}`;
+  </div></div></div>${tabbar()}`;
 }
 
 // ---------- F2L intuitivo
@@ -251,16 +253,16 @@ function viewF2LIntro() {
 }
 function viewLesson() {
   const i = ui.lesson, l = F2L_LESSONS[i], last = i === F2L_LESSONS.length - 1;
-  return `<div class="screen" style="gap:14px">
+  return `<div class="screen wide" style="gap:14px">
     ${navbar('F2L intuitivo', `${i + 1} de ${F2L_LESSONS.length}`)}
     <div class="col"><p class="eyebrow">Lección ${i + 1}</p><h1>${esc(l.title)}</h1></div>
-    ${l.alg ? `<div class="card" style="gap:12px;padding-top:6px">
+    <div class="${l.alg ? 'split' : 'col'}" style="gap:14px">${l.alg ? `<div class="col-a"><div class="card" style="gap:12px;padding-top:6px">
       <div class="cubebox" id="cubeMount"><span class="cube-hint">Lo gris no importa</span></div>
       <div class="toks" id="toks">${groupedTokHTML(l.alg)}</div>
-      ${playerControls()}</div>` : ''}
-    <div class="card" style="gap:10px">${l.text.map(p => `<span style="font-size:15px">${esc(p)}</span>`).join('')}</div>
+      ${playerControls()}</div></div>` : ''}
+    <div class="col-b"><div class="card" style="gap:10px">${l.text.map(p => `<span style="font-size:15px">${esc(p)}</span>`).join('')}</div>
     ${last ? `<button class="btn primary" data-act="openSet" data-v="f2l">Ver los 41 casos de F2L</button>` : `<button class="btn primary" data-act="nextLesson">Siguiente lección</button>`}
-  </div>${tabbar()}`;
+  </div></div></div>${tabbar()}`;
 }
 
 // ---------- práctica de memoria (OLL / PLL)
@@ -332,11 +334,13 @@ function viewFlash() {
       <div class="grid2"><button class="btn" style="color:var(--red);min-height:56px" data-act="flashGrade" data-v="0">${ic('x', 20)}No lo recordé</button>
         <button class="btn primary" data-act="flashGrade" data-v="1">${ic('check', 20, 2.2)}Lo recordé</button></div>`;
   }
-  return `<div class="screen" style="gap:14px">${head}
+  return `<div class="screen wide" style="gap:14px">${head}
     <p class="eyebrow">${esc(SETS[f.set].title)}</p>
-    <div class="card" style="align-items:center;padding:22px 12px">${svg}<span class="muted xs">Vista desde arriba · el lado de abajo del dibujo es tu frente</span></div>
+    <div class="split"><div class="col-a">
+    <div class="card" style="align-items:center;padding:22px 12px"><div class="flashsvg">${svg}</div><span class="muted xs">Vista desde arriba · el lado de abajo del dibujo es tu frente</span></div>
+    </div><div class="col-b">
     ${f.revealed ? reveal : `<span class="muted small center">Hazlo de memoria en tu cubo. Cuando termines, compruébalo.</span><button class="btn primary big" data-act="flashReveal">Ver el algoritmo</button>`}
-  </div>`;
+  </div></div></div>`;
 }
 
 // ---------- Cross

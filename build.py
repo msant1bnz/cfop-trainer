@@ -48,7 +48,7 @@ def main():
         icon(s).save(os.path.join(out, f'icon-{s}.png'))
     manifest = {
         'name': 'CFOP Trainer', 'short_name': 'CFOP', 'lang': 'es-CL',
-        'start_url': '.', 'scope': '.', 'display': 'standalone', 'orientation': 'portrait',
+        'start_url': '.', 'scope': '.', 'display': 'standalone', 'orientation': 'any',
         'background_color': '#000000', 'theme_color': '#000000',
         'icons': [{'src': f'icon-{s}.png', 'sizes': f'{s}x{s}', 'type': 'image/png', 'purpose': 'any'} for s in (192, 512)],
     }
