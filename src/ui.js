@@ -1,6 +1,6 @@
 // CFOP Trainer — interfaz
 const L = Logic;
-const VERSION = '3.4';
+const VERSION = '3.5';
 const STORE = 'cfop.v1';
 
 // ---------- datos

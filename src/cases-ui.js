@@ -273,10 +273,11 @@ function flashSelected(set) {
   return sel;
 }
 function setFlashSel(set, ids) { db.flashSel = db.flashSel || {}; db.flashSel[set] = ids; save(); }
-function startFlash(set, ids) {
+function startFlash(set, ids, pool) {
   let list = (ids || flashSelected(set)).slice();
+  pool = (pool || flashSelected(set)).filter(id => caseById[id] && caseById[id].set === set);
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  ui.fl = { set, ids: list, i: 0, ok: 0, fails: [], revealed: false, done: false };
+  ui.fl = { set, ids: list, pool, i: 0, ok: 0, fails: [], revealed: false, done: false };
   prepFlash();
 }
 function prepFlash() { const f = ui.fl; f.k = ui.flashRot === false ? 0 : Math.floor(Math.random() * 4); f.revealed = false; f.guess = null; }
@@ -288,10 +289,13 @@ function optLabel(c) {
   if (c.set === 'oll') return c.name.replace(/^OLL /, '').replace(' · ', ' ');
   return c.name;
 }
-function nameOptions(set) {
+// Las opciones son solo los casos que elegiste practicar (los quitados no aparecen)
+function nameOptions(set, pool) {
+  const inPool = new Set(pool && pool.length ? pool : casesOf(set).map(c => c.id));
+  const opts = casesOf(set).filter(c => inPool.has(c.id));
   const groups = [];
-  for (const c of casesOf(set)) { let g = groups.find(x => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push(c); }
-  return `<div class="card" style="gap:10px"><div class="row"><h2>¿Qué caso es?</h2><span class="muted small num">${casesOf(set).length} opciones</span></div>
+  for (const c of opts) { let g = groups.find(x => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push(c); }
+  return `<div class="card" style="gap:10px"><div class="row"><h2>¿Qué caso es?</h2><span class="muted small num">${opts.length} opciones</span></div>
     ${groups.map(g => `<p class="eyebrow" style="margin-top:2px">${esc(g.name)}</p><div class="namegrid${set === 'oll' ? ' dense' : ''}">${g.items.map(c => `<button class="chip namechip" data-act="flashGuess" data-v="${c.id}">${esc(optLabel(c))}</button>`).join('')}</div>`).join('')}
     <button class="btn ghost" style="align-self:center" data-act="flashSkipName">No sé el nombre · ver el algoritmo</button></div>`;
 }
@@ -314,7 +318,7 @@ function viewFlash() {
       <div class="seg" role="group" aria-label="Casos">${FLASH_SETS.map(s2 => `<button class="${set === s2 ? 'on' : ''}" data-act="flashCfg" data-k="set" data-v="${s2}">${{ oll2: 'OLL 2 pasos', pll2: 'PLL 2 pasos', oll: 'OLL', pll: 'PLL' }[s2]}</button>`).join('')}</div>
       <div class="list">
         <label class="li"><span class="grow" style="gap:2px"><span style="font-weight:600">Incluir todos</span><span class="sub">${list.length} casos de ${esc(SETS[set].title)}</span></span><input type="checkbox" class="switch" data-ch="flashAll" ${allOn ? 'checked' : ''} aria-label="Incluir todos los casos"></label>
-        <label class="li"><span class="grow" style="gap:2px"><span>Adivinar el nombre primero</span><span class="sub">Eliges qué caso es entre todas las opciones antes de ver el algoritmo</span></span><input type="checkbox" class="switch" data-ch="flashName" ${flashNames() ? 'checked' : ''} aria-label="Adivinar el nombre primero"></label>
+        <label class="li"><span class="grow" style="gap:2px"><span>Adivinar el nombre primero</span><span class="sub">Eliges qué caso es entre los que marcaste, antes de ver el algoritmo</span></span><input type="checkbox" class="switch" data-ch="flashName" ${flashNames() ? 'checked' : ''} aria-label="Adivinar el nombre primero"></label>
         <label class="li"><span class="grow" style="gap:2px"><span>Girar el dibujo al azar</span><span class="sub">Para reconocer el caso desde cualquier lado</span></span><input type="checkbox" class="switch" data-ch="flashRot" ${ui.flashRot === false ? '' : 'checked'} aria-label="Girar el dibujo al azar"></label>
       </div>
       <p class="muted small" style="margin-top:-6px">Toca un caso para sacarlo o agregarlo. Los marcados en azul entran en la práctica.</p>
@@ -361,7 +365,7 @@ function viewFlash() {
     <div class="split"><div class="col-a">
     <div class="card" style="align-items:center;padding:22px 12px"><div class="flashsvg">${svg}</div><span class="muted xs">Vista desde arriba · el lado de abajo del dibujo es tu frente</span></div>
     </div><div class="col-b">
-    ${f.revealed ? reveal : flashNames() ? nameOptions(f.set) : `<span class="muted small center">Hazlo de memoria en tu cubo. Cuando termines, compruébalo.</span><button class="btn primary big" data-act="flashReveal">Ver el algoritmo</button>`}
+    ${f.revealed ? reveal : flashNames() ? nameOptions(f.set, f.pool) : `<span class="muted small center">Hazlo de memoria en tu cubo. Cuando termines, compruébalo.</span><button class="btn primary big" data-act="flashReveal">Ver el algoritmo</button>`}
   </div></div></div>`;
 }
 
@@ -518,7 +522,7 @@ const actions2 = {
     render(); window.scrollTo(0, 0);
   },
   flashAgain: () => { startFlash(ui.fl.set); render(); window.scrollTo(0, 0); },
-  flashFails: () => { startFlash(ui.fl.set, ui.fl.fails); render(); window.scrollTo(0, 0); },
+  flashFails: () => { startFlash(ui.fl.set, ui.fl.fails, ui.fl.pool); render(); window.scrollTo(0, 0); },
   goCross: () => { ui.cx = null; go('cross'); },
   cxLvl: el => { ui.cxLvl = el.dataset.v; newCross(); render(); },
   cxNew: () => { newCross(); render(); },
