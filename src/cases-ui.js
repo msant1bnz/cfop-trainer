@@ -299,9 +299,19 @@ function nameOptions(set, pool) {
     ${groups.map(g => `<p class="eyebrow" style="margin-top:2px">${esc(g.name)}</p><div class="namegrid${set === 'oll' ? ' dense' : ''}">${g.items.map(c => `<button class="chip namechip" data-act="flashGuess" data-v="${c.id}">${esc(optLabel(c))}</button>`).join('')}</div>`).join('')}
     <button class="btn ghost" style="align-self:center" data-act="flashSkipName">No sé el nombre · ver el algoritmo</button></div>`;
 }
+// En OLL basta girar la capa de arriba (U). En PLL eso cambiaría el caso respecto de los centros
+// (las flechas saldrían todas cruzadas), así que en PLL se gira el dibujo completo, como mirar el cubo desde otro lado (y).
+const isPllCase = c => c.set === 'pll' || c.set === 'pll2';
 function flashState() {
   const f = ui.fl, c = caseById[f.ids[f.i]], st = L.caseSetup(c).state;
+  if (isPllCase(c)) return st;
   return f.k ? L.applyAlg(st, ['', 'U', 'U2', "U'"][f.k]) : st;
+}
+// Movimientos previos para dejar el caso como en el algoritmo
+function flashPre(c) {
+  const f = ui.fl, su = L.caseSetup(c);
+  if (isPllCase(c)) return [f.k ? L.invertAlg(['', 'y', 'y2', "y'"][f.k]) : '', su.pre].filter(Boolean).join(' ');
+  return L.simplify([f.k ? L.invertAlg(['', 'U', 'U2', "U'"][f.k]) : '', su.pre].filter(Boolean).join(' '));
 }
 function viewFlash() {
   const f = ui.fl;
@@ -351,19 +361,18 @@ function viewFlash() {
     const verdict = f.guess === 'skip' ? `<div class="banner" style="background:rgba(142,142,147,.14);border-color:rgba(142,142,147,.35)"><span>Era <b>${esc(c.name)}</b>.</span></div>`
       : guessed ? (guessed.id === c.id ? `<div class="banner" style="background:rgba(48,209,88,.14);border-color:rgba(48,209,88,.4)"><span style="color:var(--green);display:flex">${ic('check', 22, 2.4)}</span><span><b>¡Correcto!</b> Es ${esc(c.name)}.</span></div>`
         : `<div class="banner" style="background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.4)"><span style="color:var(--red);display:flex">${ic('x', 22, 2.4)}</span><span>Elegiste ${esc(guessed.name)}, pero es <b>${esc(c.name)}</b>.</span></div>`) : '';
-    const preU = f.k ? L.invertAlg(['', 'U', 'U2', "U'"][f.k]) : '';
-    const pre = L.simplify([preU, su.pre].filter(Boolean).join(' '));
+    const pre = flashPre(c);
     reveal = verdict + `<div class="card" style="gap:10px">
       <div class="row"><h2>${esc(c.name)}</h2><button class="btn ghost" style="min-height:36px;font-size:15px" data-act="openCase" data-v="${c.id}">Ficha</button></div>
       <div class="toks">${pre ? tokHTML(pre, 'auf') : ''}${groupedTokHTML(c.alg)}${su.post ? tokHTML(su.post, 'auf') : ''}</div>
-      ${pre ? `<span class="muted xs center">En gris: el giro de U para dejar el caso como en el algoritmo.</span>` : ''}</div>
+      ${pre ? `<span class="muted xs center">En gris: el giro previo para dejar el caso como en el algoritmo (y gira el cubo completo; U, solo la capa de arriba).</span>` : ''}</div>
       <div class="grid2"><button class="btn" style="color:var(--red);min-height:56px" data-act="flashGrade" data-v="0">${ic('x', 20)}No lo recordé</button>
         <button class="btn primary" data-act="flashGrade" data-v="1">${ic('check', 20, 2.2)}Lo recordé</button></div>`;
   }
   return `<div class="screen wide" style="gap:14px">${head}
     <p class="eyebrow">${esc(SETS[f.set].title)}</p>
     <div class="split"><div class="col-a">
-    <div class="card" style="align-items:center;padding:22px 12px"><div class="flashsvg">${svg}</div><span class="muted xs">Vista desde arriba · el lado de abajo del dibujo es tu frente</span></div>
+    <div class="card" style="align-items:center;padding:22px 12px"><div class="flashsvg" style="${isPll && f.k ? `transform:rotate(${f.k * 90}deg)` : ''}">${svg}</div><span class="muted xs">Vista desde arriba · el lado de abajo del dibujo es tu frente</span></div>
     </div><div class="col-b">
     ${f.revealed ? reveal : flashNames() ? nameOptions(f.set, f.pool) : `<span class="muted small center">Hazlo de memoria en tu cubo. Cuando termines, compruébalo.</span><button class="btn primary big" data-act="flashReveal">Ver el algoritmo</button>`}
   </div></div></div>`;
