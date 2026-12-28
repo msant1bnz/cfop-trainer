@@ -279,7 +279,22 @@ function startFlash(set, ids) {
   ui.fl = { set, ids: list, i: 0, ok: 0, fails: [], revealed: false, done: false };
   prepFlash();
 }
-function prepFlash() { const f = ui.fl; f.k = ui.flashRot === false ? 0 : Math.floor(Math.random() * 4); f.revealed = false; }
+function prepFlash() { const f = ui.fl; f.k = ui.flashRot === false ? 0 : Math.floor(Math.random() * 4); f.revealed = false; f.guess = null; }
+const flashNames = () => db.settings.flashName !== false;
+// Nombre corto para los botones de "¿Qué caso es?"
+function optLabel(c) {
+  if (c.set === 'pll') return c.id.split('-')[1];
+  if (c.set === 'pll2') return { faros: 'Faros (T)', diagonal: 'Diagonal (Y)' }[c.id.split('-')[1]] || c.id.split('-')[1];
+  if (c.set === 'oll') return c.name.replace(/^OLL /, '').replace(' · ', ' ');
+  return c.name;
+}
+function nameOptions(set) {
+  const groups = [];
+  for (const c of casesOf(set)) { let g = groups.find(x => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push(c); }
+  return `<div class="card" style="gap:10px"><div class="row"><h2>¿Qué caso es?</h2><span class="muted small num">${casesOf(set).length} opciones</span></div>
+    ${groups.map(g => `<p class="eyebrow" style="margin-top:2px">${esc(g.name)}</p><div class="namegrid${set === 'oll' ? ' dense' : ''}">${g.items.map(c => `<button class="chip namechip" data-act="flashGuess" data-v="${c.id}">${esc(optLabel(c))}</button>`).join('')}</div>`).join('')}
+    <button class="btn ghost" style="align-self:center" data-act="flashSkipName">No sé el nombre · ver el algoritmo</button></div>`;
+}
 function flashState() {
   const f = ui.fl, c = caseById[f.ids[f.i]], st = L.caseSetup(c).state;
   return f.k ? L.applyAlg(st, ['', 'U', 'U2', "U'"][f.k]) : st;
@@ -299,6 +314,7 @@ function viewFlash() {
       <div class="seg" role="group" aria-label="Casos">${FLASH_SETS.map(s2 => `<button class="${set === s2 ? 'on' : ''}" data-act="flashCfg" data-k="set" data-v="${s2}">${{ oll2: 'OLL 2 pasos', pll2: 'PLL 2 pasos', oll: 'OLL', pll: 'PLL' }[s2]}</button>`).join('')}</div>
       <div class="list">
         <label class="li"><span class="grow" style="gap:2px"><span style="font-weight:600">Incluir todos</span><span class="sub">${list.length} casos de ${esc(SETS[set].title)}</span></span><input type="checkbox" class="switch" data-ch="flashAll" ${allOn ? 'checked' : ''} aria-label="Incluir todos los casos"></label>
+        <label class="li"><span class="grow" style="gap:2px"><span>Adivinar el nombre primero</span><span class="sub">Eliges qué caso es entre todas las opciones antes de ver el algoritmo</span></span><input type="checkbox" class="switch" data-ch="flashName" ${flashNames() ? 'checked' : ''} aria-label="Adivinar el nombre primero"></label>
         <label class="li"><span class="grow" style="gap:2px"><span>Girar el dibujo al azar</span><span class="sub">Para reconocer el caso desde cualquier lado</span></span><input type="checkbox" class="switch" data-ch="flashRot" ${ui.flashRot === false ? '' : 'checked'} aria-label="Girar el dibujo al azar"></label>
       </div>
       <p class="muted small" style="margin-top:-6px">Toca un caso para sacarlo o agregarlo. Los marcados en azul entran en la práctica.</p>
@@ -314,6 +330,8 @@ function viewFlash() {
       ${navbar('Volver')}
       <p class="eyebrow">Resultado · ${esc(SETS[f.set].title)}</p><h1 class="num">${f.ok} de ${f.ids.length}</h1>
       <div class="bar"><i style="width:${f.ok / f.ids.length * 100}%"></i></div>
+      ${f.named ? `<div class="grid2"><div class="stat"><span>Nombres acertados</span><b class="num">${f.nameOk} de ${f.named}</b></div><div class="stat"><span>Algoritmos recordados</span><b class="num">${f.ok} de ${f.ids.length}</b></div></div>` : ''}
+      ${f.nameFails && f.nameFails.length ? `<div class="card"><p class="eyebrow">Te confundiste de nombre</p><div class="thumbs">${f.nameFails.map(id => caseById[id]).map(c => `<button class="thumb" data-act="openCase" data-v="${c.id}">${L.caseSVG(c, 92)}<span>${esc(shortName(c))}</span></button>`).join('')}</div></div>` : ''}
       ${fails.length ? `<div class="card"><p class="eyebrow">No los recordaste</p><div class="thumbs">${fails.map(c => `<button class="thumb" data-act="openCase" data-v="${c.id}">${L.caseSVG(c, 92)}<span>${esc(shortName(c))}</span></button>`).join('')}</div><span class="muted small">Toca uno para ver su ficha.</span></div>
         <button class="btn primary" data-act="flashFails">Practicar solo esos (${fails.length})</button>`
       : `<div class="banner">${ic('check', 22, 2.2)}<span>¡Los recordaste todos!</span></div>`}
@@ -325,9 +343,13 @@ function viewFlash() {
   const head = `${navbar('Salir', `${f.i + 1} de ${f.ids.length} · ${f.ok} bien`)}<div class="bar"><i style="width:${f.i / f.ids.length * 100}%"></i></div>`;
   let reveal = '';
   if (f.revealed) {
+    const guessed = f.guess && f.guess !== 'skip' ? caseById[f.guess] : null;
+    const verdict = f.guess === 'skip' ? `<div class="banner" style="background:rgba(142,142,147,.14);border-color:rgba(142,142,147,.35)"><span>Era <b>${esc(c.name)}</b>.</span></div>`
+      : guessed ? (guessed.id === c.id ? `<div class="banner" style="background:rgba(48,209,88,.14);border-color:rgba(48,209,88,.4)"><span style="color:var(--green);display:flex">${ic('check', 22, 2.4)}</span><span><b>¡Correcto!</b> Es ${esc(c.name)}.</span></div>`
+        : `<div class="banner" style="background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.4)"><span style="color:var(--red);display:flex">${ic('x', 22, 2.4)}</span><span>Elegiste ${esc(guessed.name)}, pero es <b>${esc(c.name)}</b>.</span></div>`) : '';
     const preU = f.k ? L.invertAlg(['', 'U', 'U2', "U'"][f.k]) : '';
     const pre = L.simplify([preU, su.pre].filter(Boolean).join(' '));
-    reveal = `<div class="card" style="gap:10px">
+    reveal = verdict + `<div class="card" style="gap:10px">
       <div class="row"><h2>${esc(c.name)}</h2><button class="btn ghost" style="min-height:36px;font-size:15px" data-act="openCase" data-v="${c.id}">Ficha</button></div>
       <div class="toks">${pre ? tokHTML(pre, 'auf') : ''}${groupedTokHTML(c.alg)}${su.post ? tokHTML(su.post, 'auf') : ''}</div>
       ${pre ? `<span class="muted xs center">En gris: el giro de U para dejar el caso como en el algoritmo.</span>` : ''}</div>
@@ -339,7 +361,7 @@ function viewFlash() {
     <div class="split"><div class="col-a">
     <div class="card" style="align-items:center;padding:22px 12px"><div class="flashsvg">${svg}</div><span class="muted xs">Vista desde arriba · el lado de abajo del dibujo es tu frente</span></div>
     </div><div class="col-b">
-    ${f.revealed ? reveal : `<span class="muted small center">Hazlo de memoria en tu cubo. Cuando termines, compruébalo.</span><button class="btn primary big" data-act="flashReveal">Ver el algoritmo</button>`}
+    ${f.revealed ? reveal : flashNames() ? nameOptions(f.set) : `<span class="muted small center">Hazlo de memoria en tu cubo. Cuando termines, compruébalo.</span><button class="btn primary big" data-act="flashReveal">Ver el algoritmo</button>`}
   </div></div></div>`;
 }
 
@@ -477,13 +499,20 @@ const actions2 = {
   },
   flashStart: () => { startFlash(ui.flashSet || 'oll2'); render(); window.scrollTo(0, 0); },
   flashReveal: () => { ui.fl.revealed = true; render(); },
+  flashGuess: el => {
+    const f = ui.fl, id = el.dataset.v, right = id === f.ids[f.i];
+    f.guess = id; f.named = (f.named || 0) + 1;
+    if (right) f.nameOk = (f.nameOk || 0) + 1; else (f.nameFails = f.nameFails || []).push(f.ids[f.i]);
+    f.revealed = true; render();
+  },
+  flashSkipName: () => { const f = ui.fl; f.guess = 'skip'; f.named = (f.named || 0) + 1; (f.nameFails = f.nameFails || []).push(f.ids[f.i]); f.revealed = true; render(); },
   flashGrade: el => {
     const f = ui.fl, ok = el.dataset.v === '1';
     if (ok) f.ok++; else f.fails.push(f.ids[f.i]);
     f.i++;
     if (f.i >= f.ids.length) {
       f.done = true;
-      db.flash = (db.flash || []).concat({ at: Date.now(), set: f.set, ok: f.ok, total: f.ids.length }).slice(-200);
+      db.flash = (db.flash || []).concat({ at: Date.now(), set: f.set, ok: f.ok, total: f.ids.length, names: f.named ? f.nameOk || 0 : null }).slice(-200);
       save();
     } else prepFlash();
     render(); window.scrollTo(0, 0);

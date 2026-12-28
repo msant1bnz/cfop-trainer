@@ -157,6 +157,11 @@ button.timer-full{border:0;width:100%;color:var(--text);font:inherit;cursor:poin
 .sticky-start{position:sticky;bottom:calc(var(--sab) + 76px);z-index:5;padding-top:8px}
 .sticky-start .btn{width:100%;box-shadow:0 6px 24px rgba(0,0,0,.6)}
 
+.namegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:8px}
+.namegrid.dense{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.namechip{padding:0 6px;font-size:15px;background:var(--card2)}
+.namegrid.dense .namechip{min-height:44px;font-size:14px}
+
 /* dos columnas en pantallas anchas */
 .split{display:flex;flex-direction:column;gap:14px}
 .split>.col-a,.split>.col-b{display:flex;flex-direction:column;gap:14px;min-width:0}
